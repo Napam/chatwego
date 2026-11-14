@@ -1,133 +1,219 @@
-// Datastar v1.0.3
-var W = 'datastar-fetch',
-  be = 'datastar-prop-change',
-  At = 'datastar-ready',
+// Datastar v1.0.5
+var Y = 'datastar-fetch',
+  Me = 'datastar-prop-change',
+  Ot = 'datastar-ready',
   et = 'datastar-scope-children',
-  re = 'datastar-signal-patch',
-  p = document,
-  J = HTMLInputElement,
-  R = MutationObserver
-var wt = 'data-nonce',
-  Mt = p.documentElement,
-  tt = Mt.getAttribute(wt),
-  nt = tt !== null,
-  ve
-if (nt) {
-  if (!tt) throw new Error('Datastar CSP requires a nonempty html data-nonce.')
-  ;(Mt.removeAttribute(wt),
-    (ve = window.trustedTypes?.createPolicy('datastar', { createHTML: (e) => e, createScript: (e) => e })))
-}
-var Ee = (e, t) => {
-    ;(nt && (e.nonce = tt), (e.text = ve ? ve.createScript(t) : t))
+  le = 'datastar-signal-patch',
+  d = document,
+  K = HTMLInputElement,
+  x = MutationObserver
+var ge = (e) =>
+    e
+      .replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2')
+      .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+      .replace(/([a-z])([0-9]+)/gi, '$1-$2')
+      .replace(/([0-9]+)([a-z])/gi, '$1-$2')
+      .replace(/[\s_]+/g, '-')
+      .toLowerCase(),
+  Nt = (e) => ge(e).replace(/-./g, (t) => t[1].toUpperCase()),
+  Pt = (e) => ge(e).replace(/-/g, '_')
+var He = (e) => typeof e == 'string' && e.trim() === 'true',
+  Sn = /^(?:(?:async\s+)?function\b|(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>)/,
+  Ct = (e) => De([], `return (${e})`)(),
+  he = (e, t = {}) => {
+    let { reviveFunctionStrings: n = !1 } = t
+    try {
+      return n
+        ? JSON.parse(e, (r, s) => {
+            if (typeof s != 'string') return s
+            let i = s.trim()
+            if (!Sn.test(i)) return s
+            try {
+              let o = Ct(i)
+              return typeof o == 'function' ? o : s
+            } catch {
+              return s
+            }
+          })
+        : JSON.parse(e)
+    } catch {
+      return Ct(e)
+    }
   },
-  rt = (e) => (ve ? ve.createHTML(e) : e),
-  Rt = new Map(),
-  _e = (e, t) => {
+  _t = {
+    camel: (e) => e.replace(/-[a-z]/g, (t) => t[1].toUpperCase()),
+    snake: (e) => e.replace(/-/g, '_'),
+    pascal: (e) => e[0].toUpperCase() + _t.camel(e.slice(1)),
+  },
+  O = (e, t, n = 'camel') => {
+    for (let r of t.get('case') || [n]) e = _t[r]?.(e) || e
+    return e
+  },
+  U = (e) => `data-${e}`,
+  ke = (e) => e
+var Tn = 'https://data-star.dev/errors',
+  te = (e, t, n = {}) => {
+    Object.assign(n, e)
+    let r = Pt(t),
+      s = new URLSearchParams({ metadata: JSON.stringify(n) }).toString(),
+      i = JSON.stringify(n, null, 2)
+    return new Error(`${t}
+More info: ${Tn}/${r}?${s}
+Context: ${i}`)
+  }
+var Ht = U('nonce'),
+  kt = d.documentElement,
+  tt = kt.getAttribute(Ht),
+  nt = tt !== null,
+  we
+if (nt) {
+  if (!tt) throw te({}, 'NonceRequired')
+  ;(kt.removeAttribute(Ht),
+    (we = window.trustedTypes?.createPolicy('datastar', { createHTML: (e) => e, createScript: (e) => e })))
+}
+var Re = (e, t) => {
+    ;(nt && (e.nonce = tt), (e.text = we ? we.createScript(t) : t))
+  },
+  rt = (e) => (we ? we.createHTML(e) : e),
+  Ft = new Map(),
+  De = (e, t) => {
     if (!nt) return Function(...e, t)
     let n = `function(${e.join(',')}){${t}
 }`,
-      r = Rt.get(n)
+      r = Ft.get(n)
     if (r) return r
-    let s = p.createElement('script')
-    ;(Ee(s, `document.currentScript.x=${n}`), p.head.appendChild(s), s.remove())
+    let s = d.createElement('script')
+    ;(Re(s, `document.currentScript.x=${n}`), d.head.appendChild(s), s.remove())
     let i = s.x
-    if (!i) throw new Error('CSP blocked Datastar expression compilation.')
-    return (Rt.set(n, i), i)
+    if (!i) throw new Error('Blocked by CSP.')
+    return (Ft.set(n, i), i)
   }
-var N = Object.hasOwn ?? Object.prototype.hasOwnProperty.call
-var Y = (e) =>
+var C = Object.hasOwn ?? Object.prototype.hasOwnProperty.call
+var ne = (e) =>
     e !== null &&
     typeof e == 'object' &&
     (Object.getPrototypeOf(e) === Object.prototype || Object.getPrototypeOf(e) === null),
-  xt = (e) => {
-    for (let t in e) if (N(e, t)) return !1
+  Dt = (e) => {
+    for (let t in e) if (C(e, t)) return !1
     return !0
   },
-  se = (e, t) => {
+  fe = (e, t) => {
     for (let n in e) {
       let r = e[n]
-      Y(r) || Array.isArray(r) ? se(r, t) : (e[n] = t(r))
+      ne(r) || Array.isArray(r) ? fe(r, t) : (e[n] = t(r))
     }
   },
-  He = (e) => {
+  Ie = (e) => {
     let t = {}
     for (let [n, r] of e) {
       let s = n.split('.'),
         i = s.pop(),
-        o = s.reduce((a, c) => (a[c] ??= {}), t)
+        o = s.reduce((a, l) => (a[l] ??= {}), t)
       o[i] = r
     }
     return t
   }
-var ke = [],
+var Ve = [],
   st = [],
-  Ge = 0,
-  De = 0,
+  ye = 0,
+  $e = 0,
   it = 0,
-  Se,
-  K,
-  Ie = 0,
-  O = () => {
-    Ge++
+  Le,
+  ee,
+  qe = 0,
+  L = () => {
+    ye++
   },
-  P = () => {
-    --Ge || (Nt(), X())
+  N = () => {
+    --ye || (lt(), X())
   },
-  F = (e) => {
-    ;((Se = { t: K, u: Se }), (K = e))
+  P = (e) => {
+    ;((Le = { t: ee, u: Le }), (ee = e))
   },
   _ = () => {
-    ;((K = Se?.t), (Se = Se?.u))
+    ;((ee = Le?.t), (Le = Le?.u))
   },
-  Te = (e) => yn.bind(0, { g: e, t: e, e: 1 }),
+  ct = Symbol('reactiveNode'),
+  xe = (e) => {
+    let t = { g: e, t: e, e: 1 }
+    return Object.assign(Mn.bind(0, t), { [ct]: t })
+  },
   ot = Symbol('computed'),
-  je = (e) => {
-    let t = bn.bind(0, { e: 17, h: e })
-    return ((t[ot] = 1), t)
+  Ue = (e) => {
+    let t = { e: 17, h: e }
+    return Object.assign(wn.bind(0, t), { [ot]: 1, [ct]: t })
   },
-  T = (e) => {
-    let t = { T: e, e: 2 }
-    ;(K && ct(t, K), F(t), O())
+  An = (e, t, n) => {
+    let r = e[t]
+    if (((e[t] = n), r === n)) return
+    let i = r[ct].r
+    if (i) {
+      jt(i)
+      for (let o = i; o; o = o.n) o.a.e |= 16
+      ye || lt()
+    }
+  },
+  A = (e) => {
+    let t = { S: e, e: 2 }
+    ;(ee && ut(t, ee), P(t), L())
     try {
-      t.T()
+      t.S()
+    } catch (n) {
+      throw (at(t), n)
     } finally {
-      ;(P(), _())
+      try {
+        N()
+      } finally {
+        _()
+      }
     }
-    return _t.bind(0, t)
+    return at.bind(0, t)
   },
-  Nt = () => {
-    for (; De < it;) {
-      let e = st[De]
-      ;((st[De++] = void 0), Ft(e, (e.e &= -65)))
+  lt = () => {
+    let e = !1,
+      t
+    L()
+    try {
+      for (; $e < it;) {
+        let n = st[$e]
+        st[$e++] = void 0
+        try {
+          Gt(n, (n.e &= -65))
+        } catch (r) {
+          e || ((e = !0), (t = r))
+        }
+      }
+    } finally {
+      ;(($e = 0), (it = 0), ye--)
     }
-    ;((De = 0), (it = 0))
+    if (e) throw t
   },
-  Lt = (e) => ('h' in e ? Ot(e) : Pt(e, e.t)),
-  Ot = (e) => {
-    ;(F(e), Ht(e))
+  It = (e) => ('h' in e ? $t(e) : qt(e, e.t)),
+  $t = (e) => {
+    ;(P(e), Bt(e))
     try {
       let t = e.t
       return t !== (e.t = e.h(t))
     } finally {
-      ;(_(), kt(e))
+      ;(_(), Ut(e))
     }
   },
-  Pt = (e, t) => ((e.e = 1), e.g !== (e.g = t)),
-  at = (e) => {
+  qt = (e, t) => ((e.e = 1), e.g !== (e.g = t)),
+  ft = (e) => {
     let t = e.e
     if (!(t & 64)) {
       e.e = t | 64
       let n = e.r
-      n ? at(n.c) : (st[it++] = e)
+      n ? ft(n.a) : (st[it++] = e)
     }
   },
-  Ft = (e, t) => {
-    if (t & 16 || (t & 32 && Dt(e.s, e))) {
-      ;(F(e), Ht(e), O())
+  Gt = (e, t) => {
+    if (t & 16 || (t & 32 && Wt(e.s, e))) {
+      ;(P(e), Bt(e), L())
       try {
-        e.T()
+        e.S()
       } finally {
-        ;(P(), _(), kt(e))
+        ;(N(), _(), Ut(e))
       }
       return
     }
@@ -136,55 +222,55 @@ var ke = [],
     for (; n;) {
       let r = n.p,
         s = r.e
-      ;(s & 64 && Ft(r, (r.e = s & -65)), (n = n.i))
+      ;(s & 64 && Gt(r, (r.e = s & -65)), (n = n.i))
     }
   },
-  yn = (e, ...t) => {
+  Mn = (e, ...t) => {
     if (t.length) {
       if (e.t !== (e.t = t[0])) {
         e.e = 17
         let r = e.r
-        return (r && (vn(r), Ge || Nt()), !0)
+        return (r && (jt(r), ye || lt()), !0)
       }
       return !1
     }
     let n = e.t
-    if (e.e & 16 && Pt(e, n)) {
+    if (e.e & 16 && qt(e, n)) {
       let r = e.r
-      r && qe(r)
+      r && Be(r)
     }
-    return (K && ct(e, K), n)
+    return (ee && ut(e, ee), n)
   },
-  bn = (e) => {
+  wn = (e) => {
     let t = e.e
-    if (t & 16 || (t & 32 && Dt(e.s, e))) {
-      if (Ot(e)) {
+    if (t & 16 || (t & 32 && Wt(e.s, e))) {
+      if ($t(e)) {
         let n = e.r
-        n && qe(n)
+        n && Be(n)
       }
     } else t & 32 && (e.e = t & -33)
-    return (K && ct(e, K), e.t)
+    return (ee && ut(e, ee), e.t)
   },
-  _t = (e) => {
+  at = (e) => {
     let t = e.s
-    for (; t;) t = $e(t, e)
+    for (; t;) t = je(t, e)
     let n = e.r
-    ;(n && $e(n), (e.e = 0))
+    ;(n && je(n), (e.e = 0))
   },
-  ct = (e, t) => {
+  ut = (e, t) => {
     let n = t.l
     if (n && n.p === e) return
     let r = n ? n.i : t.s
     if (r && r.p === e) {
-      ;((r.S = Ie), (t.l = r))
+      ;((r.T = qe), (t.l = r))
       return
     }
     let s = e.A
-    if (s && s.S === Ie && s.c === t) return
-    let i = (t.l = e.A = { S: Ie, p: e, c: t, d: n, i: r, y: s })
+    if (s && s.T === qe && s.a === t) return
+    let i = (t.l = e.A = { T: qe, p: e, a: t, d: n, i: r, y: s })
     ;(r && (r.d = i), n ? (n.i = i) : (t.s = i), s ? (s.n = i) : (e.r = i))
   },
-  $e = (e, t = e.c) => {
+  je = (e, t = e.a) => {
     let n = e.p,
       r = e.d,
       s = e.i,
@@ -196,29 +282,29 @@ var ke = [],
         let a = n.s
         if (a) {
           n.e = 17
-          do a = $e(a, n)
+          do a = je(a, n)
           while (a)
         }
-      } else 'g' in n || _t(n)
+      } else 'g' in n || at(n)
     return s
   },
-  vn = (e) => {
+  jt = (e) => {
     let t = e.n,
       n
     e: for (;;) {
-      let r = e.c,
+      let r = e.a,
         s = r.e
       if (
         (s & 60
           ? s & 12
             ? s & 4
-              ? !(s & 48) && En(e, r)
+              ? !(s & 48) && Rn(e, r)
                 ? ((r.e = s | 40), (s &= 1))
                 : (s = 0)
               : (r.e = (s & -9) | 32)
             : (s = 0)
           : (r.e = s | 32),
-        s & 2 && at(r),
+        s & 2 && ft(r),
         s & 1)
       ) {
         let i = r.r
@@ -240,16 +326,16 @@ var ke = [],
       break
     }
   },
-  Ht = (e) => {
-    ;(Ie++, (e.l = void 0), (e.e = (e.e & -57) | 4))
+  Bt = (e) => {
+    ;(qe++, (e.l = void 0), (e.e = (e.e & -57) | 4))
   },
-  kt = (e) => {
+  Ut = (e) => {
     let t = e.l,
       n = t ? t.i : e.s
-    for (; n;) n = $e(n, e)
+    for (; n;) n = je(n, e)
     e.e &= -5
   },
-  Dt = (e, t) => {
+  Wt = (e, t) => {
     let n,
       r = 0,
       s = !1
@@ -258,9 +344,9 @@ var ke = [],
         o = i.e
       if (t.e & 16) s = !0
       else if ((o & 17) === 17) {
-        if (Lt(i)) {
+        if (It(i)) {
           let a = i.r
-          ;(a.n && qe(a), (s = !0))
+          ;(a.n && Be(a), (s = !0))
         }
       } else if ((o & 33) === 33) {
         ;((e.n || e.y) && (n = { t: e, u: n }), (e = i.s), (t = i), ++r)
@@ -275,15 +361,15 @@ var ke = [],
       }
       for (; r--;) {
         let a = t.r,
-          c = a.n
-        if ((c ? ((e = n.t), (n = n.u)) : (e = a), s)) {
-          if (Lt(t)) {
-            ;(c && qe(a), (t = e.c))
+          l = a.n
+        if ((l ? ((e = n.t), (n = n.u)) : (e = a), s)) {
+          if (It(t)) {
+            ;(l && Be(a), (t = e.a))
             continue
           }
           s = !1
         } else t.e &= -33
-        if (((t = e.c), e.i)) {
+        if (((t = e.a), e.i)) {
           e = e.i
           continue e
         }
@@ -291,14 +377,14 @@ var ke = [],
       return s
     }
   },
-  qe = (e) => {
+  Be = (e) => {
     do {
-      let t = e.c,
+      let t = e.a,
         n = t.e
-      ;(n & 48) === 32 && ((t.e = n | 16), n & 2 && at(t))
+      ;(n & 48) === 32 && ((t.e = n | 16), n & 2 && ft(t))
     } while ((e = e.n))
   },
-  En = (e, t) => {
+  Rn = (e, t) => {
     let n = t.l
     for (; n;) {
       if (n === e) return !0
@@ -306,56 +392,56 @@ var ke = [],
     }
     return !1
   },
-  oe = (e) => {
-    let t = ie,
+  pe = (e) => {
+    let t = ue,
       n = e.split('.')
     for (let r of n) {
-      if (t == null || !N(t, r)) return
+      if (t == null || !C(t, r)) return
       t = t[r]
     }
     return t
   },
-  Ve = (e, t = '') => {
+  Ge = (e, t = '') => {
     let n = Array.isArray(e)
-    if (n || Y(e)) {
+    if (n || ne(e)) {
       let r = n ? [] : {}
-      for (let i in e) r[i] = Te(Ve(e[i], `${t + i}.`))
-      let s = Te(0)
+      for (let i in e) r[i] = xe(Ge(e[i], `${t + i}.`))
+      let s = xe(0)
       return new Proxy(r, {
         get(i, o) {
-          if (!(o === 'toJSON' && !N(r, o)))
+          if (!(o === 'toJSON' && !C(r, o)))
             return n && o in Array.prototype
               ? (s(), r[o])
               : typeof o == 'symbol'
                 ? r[o]
-                : ((!N(r, o) || r[o]() == null) && ((r[o] = Te('')), X(t + o, ''), s(s() + 1)), r[o]())
+                : ((!C(r, o) || r[o]() == null) && ((r[o] = xe('')), X(t + o, ''), s(s() + 1)), r[o]())
         },
         set(i, o, a) {
-          let c = t + o
+          let l = t + o
           if (n && o === 'length') {
-            let l = r[o] - a
-            if (((r[o] = a), l > 0)) {
+            let c = r[o]
+            if (((r[o] = a), c > a)) {
               let f = {}
-              for (let u = a; u < r[o]; u++) f[u] = null
+              for (let u = a; u < c; u++) f[u] = null
               ;(X(t.slice(0, -1), f), s(s() + 1))
             }
-          } else if (N(r, o))
-            if (a == null) delete r[o]
-            else if (N(a, ot)) ((r[o] = a), X(c, ''))
+          } else if (C(r, o))
+            if (a == null) (delete r[o], X(l, null), s(s() + 1))
+            else if (C(a, ot)) (An(r, o, a), X(l, ''))
             else {
-              let l = r[o](),
-                f = `${c}.`
-              if (Y(l) && Y(a)) {
-                for (let u in l) N(a, u) || (delete l[u], X(f + u, null))
+              let c = r[o](),
+                f = `${l}.`
+              if (ne(c) && ne(a)) {
+                for (let u in c) C(a, u) || (delete c[u], X(f + u, null))
                 for (let u in a) {
-                  let g = a[u]
-                  l[u] !== g && (l[u] = g)
+                  let p = a[u]
+                  c[u] !== p && (c[u] = p)
                 }
-              } else r[o](Ve(a, f)) && X(c, a)
+              } else r[o](Ge(a, f)) && X(l, a)
             }
           else
             a != null &&
-              (N(a, ot) ? ((r[o] = a), X(c, '')) : ((r[o] = Te(Ve(a, `${c}.`))), X(c, a)), s(s() + 1))
+              (C(a, ot) ? ((r[o] = a), X(l, '')) : ((r[o] = xe(Ge(a, `${l}.`))), X(l, a)), s(s() + 1))
           return !0
         },
         deleteProperty(i, o) {
@@ -372,136 +458,77 @@ var ke = [],
     return e
   },
   X = (e, t) => {
-    if ((e !== void 0 && t !== void 0 && ke.push([e, t]), !Ge && ke.length)) {
-      let n = He(ke)
-      ;((ke.length = 0), p.dispatchEvent(new CustomEvent(re, { detail: n })))
+    if ((e !== void 0 && t !== void 0 && Ve.push([e, t]), !ye && Ve.length)) {
+      let n = Ie(Ve)
+      ;((Ve.length = 0), d.dispatchEvent(new CustomEvent(le, { detail: n })))
     }
   },
-  I = (e, { ifMissing: t } = {}) => {
-    O()
-    for (let n in e) e[n] == null ? t || delete ie[n] : It(e[n], n, ie, '', t)
-    P()
+  V = (e, { ifMissing: t } = {}) => {
+    L()
+    for (let n in e) e[n] == null ? t || delete ue[n] : Jt(e[n], n, ue, '', t)
+    N()
   },
-  S = (e, t) => I(He(e), t),
-  It = (e, t, n, r, s) => {
-    if (Y(e)) {
-      ;(N(n, t) && (Y(n[t]) || Array.isArray(n[t]))) || (n[t] = {})
-      for (let i in e) e[i] == null ? s || delete n[t][i] : It(e[i], i, n[t], `${r + t}.`, s)
-    } else (s && N(n, t)) || (n[t] = e)
+  M = (e, t) => V(Ie(e), t),
+  Jt = (e, t, n, r, s) => {
+    if (ne(e)) {
+      ;(C(n, t) && (ne(n[t]) || Array.isArray(n[t]))) || (n[t] = {})
+      for (let i in e) e[i] == null ? s || delete n[t][i] : Jt(e[i], i, n[t], `${r + t}.`, s)
+    } else (s && C(n, t)) || (n[t] = e)
   },
-  Ct = (e) => (typeof e == 'string' ? RegExp(e.replace(/^\/|\/$/g, '')) : e),
-  G = ({ include: e = /.*/, exclude: t = /(?!)/ } = {}, n = ie) => {
-    let r = Ct(e),
-      s = Ct(t),
+  Vt = (e) => (typeof e == 'string' ? RegExp(e.replace(/^\/|\/$/g, '')) : e),
+  W = ({ include: e = /.*/, exclude: t = /(?!)/ } = {}, n = ue) => {
+    let r = Vt(e),
+      s = Vt(t),
       i = [],
-      o = [[n, '']]
-    for (; o.length;) {
-      let [a, c] = o.pop()
-      for (let l in a) {
-        let f = c + l
-        Y(a[l]) ? o.push([a[l], `${f}.`]) : r.test(f) && !s.test(f) && i.push([f, oe(f)])
+      o = (a, l = '') => {
+        for (let c in a) {
+          let f = l + c
+          ne(a[c]) ? o(a[c], `${f}.`) : r.test(f) && !s.test(f) && i.push([f, pe(f)])
+        }
       }
-    }
-    return He(i)
+    return (o(n), Ie(i))
   },
-  ie = Ve({})
-var ee = (e) => e instanceof HTMLElement || e instanceof SVGElement || e instanceof MathMLElement
-var ue = (e) =>
-    e
-      .replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2')
-      .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
-      .replace(/([a-z])([0-9]+)/gi, '$1-$2')
-      .replace(/([0-9]+)([a-z])/gi, '$1-$2')
-      .replace(/[\s_]+/g, '-')
-      .toLowerCase(),
-  $t = (e) => ue(e).replace(/-./g, (t) => t[1].toUpperCase()),
-  qt = (e) => ue(e).replace(/-/g, '_')
-var Be = (e) => typeof e == 'string' && e.trim() === 'true',
-  Tn = /^(?:(?:async\s+)?function\b|(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>)/,
-  Vt = (e) => _e([], `return (${e})`)(),
-  pe = (e, t = {}) => {
-    let { reviveFunctionStrings: n = !1 } = t
-    try {
-      return n
-        ? JSON.parse(e, (r, s) => {
-            if (typeof s != 'string') return s
-            let i = s.trim()
-            if (!Tn.test(i)) return s
-            try {
-              let o = Vt(i)
-              return typeof o == 'function' ? o : s
-            } catch {
-              return s
-            }
-          })
-        : JSON.parse(e)
-    } catch {
-      return Vt(e)
-    }
-  },
-  Gt = {
-    camel: (e) => e.replace(/-[a-z]/g, (t) => t[1].toUpperCase()),
-    snake: (e) => e.replace(/-/g, '_'),
-    pascal: (e) => e[0].toUpperCase() + Gt.camel(e.slice(1)),
-  },
-  H = (e, t, n = 'camel') => {
-    for (let r of t.get('case') || [n]) e = Gt[r]?.(e) || e
-    return e
-  },
-  z = (e) => `data-${e}`,
-  lt = (e) => e
-var Sn = 'https://data-star.dev/errors',
-  Ae = (e, t, n = {}) => {
-    Object.assign(n, e)
-    let r = new Error(),
-      s = qt(t),
-      i = new URLSearchParams({ metadata: JSON.stringify(n) }).toString(),
-      o = JSON.stringify(n, null, 2)
-    return (
-      (r.message = `${t}
-More info: ${Sn}/${s}?${i}
-Context: ${o}`),
-      r
-    )
-  },
-  Re = new Map(),
-  ft = new Map(),
-  Wt = new Map(),
-  Jt = new Proxy(
+  ue = Ge({})
+var re = (e) => e instanceof HTMLElement || e instanceof SVGElement || e instanceof MathMLElement
+var Oe = new Map(),
+  pt = new Map(),
+  Yt = new Map(),
+  Xt = new Proxy(
     {},
     {
-      get: (e, t) => Re.get(t)?.apply,
-      has: (e, t) => Re.has(t),
-      ownKeys: () => Reflect.ownKeys(Re),
+      get: (e, t) => Oe.get(t)?.apply,
+      has: (e, t) => Oe.has(t),
+      ownKeys: () => Reflect.ownKeys(Oe),
       set: () => !1,
       deleteProperty: () => !1,
     }
   ),
-  Me = new Map(),
-  Ue = [],
-  ut = new Set(),
-  we = new Set(),
-  jt = !1,
-  m = (e) => {
-    ;(Ue.push(e),
-      Ue.length === 1 &&
+  ve = new Map(),
+  We = [],
+  dt = new Set(),
+  be = new Set(),
+  Kt = !1,
+  h = (e) => {
+    ;(We.push(e),
+      We.length === 1 &&
         setTimeout(() => {
-          for (let n of Ue) (ut.add(n.name), ft.set(n.name, n))
-          Ue.length = 0
-          let t = we.size ? [...we] : [p.documentElement]
-          for (let n of t) Cn(n, !we.has(n))
-          ut.clear()
+          for (let n of We) (dt.add(n.name), pt.set(n.name, n))
+          We.length = 0
+          let t = be.size ? [...be] : [d.documentElement]
+          for (let n of t) _n(n, !be.has(n))
+          dt.clear()
         }))
-  },
-  V = (e) => {
-    Re.set(e.name, e)
   }
-p.addEventListener(W, (e) => {
-  let t = Wt.get(e.detail.type)
+var gt
+var $ = (e) => {
+  Oe.set(e.name, e)
+}
+d.addEventListener(Y, (e) => {
+  let t = Yt.get(e.detail.type)
   t &&
     t.apply(
       {
-        error: Ae.bind(0, {
+        error: te.bind(0, {
           plugin: { type: 'watcher', name: t.name },
           element: { id: e.target.id, tag: e.target.tagName },
         }),
@@ -509,176 +536,230 @@ p.addEventListener(W, (e) => {
       e.detail.argsRaw
     )
 })
-var xe = (e) => {
-    Wt.set(e.name, e)
+var Ce = (e) => {
+    Yt.set(e.name, e)
   },
-  Bt = (e) => {
-    for (let t of e) {
-      let n = Me.get(t)
-      if (n && Me.delete(t)) for (let r of n.values()) for (let s of r.values()) s()
+  zt = (e) => {
+    let t = []
+    for (let n of e) {
+      let r = ve.get(n)
+      if (r && ve.delete(n))
+        for (let s of r.values())
+          for (let i of s.values())
+            try {
+              i()
+            } catch (o) {
+              t.push(o)
+            }
     }
-  },
-  Kt = z('ignore'),
-  An = `[${Kt}]`,
-  zt = (e) => e.hasAttribute(`${Kt}__self`) || !!e.closest(An),
-  We = (e, t) => {
+    if (t.length) throw new AggregateError(t, 'Datastar attribute cleanup failed')
+  }
+var en = U('ignore'),
+  xn = `[${en}]`,
+  Je = (e) => e.hasAttribute(`${en}__self`) || !!e.closest(xn),
+  Qt = (e, t) => {
     for (let n of e)
-      if (!zt(n)) {
+      if (!Je(n)) {
         let r = new Set()
         for (let s in n.dataset) {
           let i = s.replace(/[A-Z]/g, '-$&').toLowerCase()
-          ;(r.add(i), pt(n, i, n.dataset[s], t))
+          ;(r.add(i), Ke(n, i, n.dataset[s], t))
         }
         for (let s of Array.from(n.attributes)) {
           if (!s.name.startsWith('data-')) continue
           let i = s.name.slice(5)
-          r.has(i) || pt(n, i, s.value, t)
+          r.has(i) || Ke(n, i, s.value, t)
         }
       }
   },
-  Rn = (e) => {
-    for (let { target: t, type: n, attributeName: r, addedNodes: s, removedNodes: i } of e)
-      if (n === 'childList') {
-        for (let o of i) ee(o) && (Bt([o]), Bt(o.querySelectorAll('*')))
-        for (let o of s) ee(o) && (We([o]), We(o.querySelectorAll('*')))
-      } else if (n === 'attributes' && r.startsWith('data-') && ee(t) && !zt(t)) {
-        let o = r.slice(5),
-          a = lt(o)
-        if (!a) continue
-        let c = t.getAttribute(r)
-        if (c === null) {
-          let l = Me.get(t)
-          if (l) {
-            let f = l.get(a)
-            if (f) {
-              for (let u of f.values()) u()
-              l.delete(a)
-            }
-          }
-        } else pt(t, o, c)
+  Ln = (e) => {
+    let t = new Set(),
+      n = (r) => {
+        t.has(r) || (t.add(r), Fn(r, !1))
       }
+    for (let { target: r, type: s, attributeName: i, addedNodes: o, removedNodes: a } of e) {
+      let l = r.isConnected
+      for (let c = r; !l && c; c = c.parentNode) l = be.has(c)
+      if (s === 'childList') {
+        for (let c of a)
+          if (re(c)) {
+            ;(zt([c]), zt(c.querySelectorAll('*')), t.delete(c))
+            for (let f of c.querySelectorAll('*')) t.delete(f)
+          }
+        if (!l) continue
+        for (let c of o)
+          if (re(c)) {
+            n(c)
+            for (let f of c.querySelectorAll('*')) n(f)
+          }
+      } else if (l && s === 'attributes' && i.startsWith('data-') && re(r)) {
+        let c = i.slice(5),
+          f = ke(c)
+        if (!f) continue
+        let u = r.getAttribute(i)
+        if (u === null) {
+          let p = ve.get(r)
+          if (p) {
+            let g = p.get(f)
+            g && (p.delete(f), mt(g))
+          }
+        } else {
+          if (Je(r) || (gt?.(r, !1), Je(r))) continue
+          Ke(r, c, u)
+        }
+      }
+    }
   },
-  wn = new R(Rn),
-  Mn = (e) => {
+  On = new x(Ln),
+  Cn = (e) => {
     let [t, ...n] = e.split('__'),
       [r, s] = t.split(/:(.+)/),
       i = new Map()
     for (let o of n) {
-      let [a, ...c] = o.split('.')
-      i.set(a, new Set(c))
+      let [a, ...l] = o.split('.')
+      i.set(a, new Set(l))
     }
     return { pluginName: r, key: s, mods: i }
   },
-  xn = () => we.has(p.documentElement),
-  Ln = () => {
-    jt || !xn() || ((jt = !0), p.dispatchEvent(new Event(At)))
+  Nn = () => be.has(d.documentElement),
+  Pn = () => {
+    Kt || !Nn() || ((Kt = !0), d.dispatchEvent(new Event(Ot)))
   },
-  Cn = (e = p.documentElement, t = !0) => {
-    ;(ee(e) && We([e], !0),
-      We(e.querySelectorAll('*'), !0),
-      t && (wn.observe(e, { subtree: !0, childList: !0, attributes: !0 }), we.add(e), Ln()))
+  _n = (e = d.documentElement, t = !0) => {
+    ;(gt?.(e, !0),
+      re(e) && Qt([e], !0),
+      Qt(e.querySelectorAll('*'), !0),
+      t && (On.observe(e, { subtree: !0, childList: !0, attributes: !0 }), be.add(e), Pn()))
   }
-var pt = (e, t, n, r) => {
-    let s = lt(t)
-    if (!s) return
-    let { pluginName: i, key: o, mods: a } = Mn(s),
-      c = ft.get(i)
-    if ((!r || ut.has(i)) && !!c) {
-      let f = {
-          el: e,
-          rawKey: s,
-          mods: a,
-          error: Ae.bind(0, {
-            plugin: { type: 'attribute', name: c.name },
-            element: { id: e.id, tag: e.tagName },
-            expression: { rawKey: s, key: o, value: n },
-          }),
-          key: o,
-          value: n,
-          loadedPluginNames: { actions: new Set(Re.keys()), attributes: new Set(ft.keys()) },
-          rx: void 0,
-        },
-        u =
-          (c.requirement && (typeof c.requirement == 'string' ? c.requirement : c.requirement.key)) ||
-          'allowed',
-        g =
-          (c.requirement && (typeof c.requirement == 'string' ? c.requirement : c.requirement.value)) ||
-          'allowed',
-        w = o != null && o !== '',
-        y = n != null && n !== ''
-      if (w) {
-        if (u === 'denied') throw f.error('KeyNotAllowed')
-      } else if (u === 'must') throw f.error('KeyRequired')
-      if (y) {
-        if (g === 'denied') throw f.error('ValueNotAllowed')
-      } else if (g === 'must') throw f.error('ValueRequired')
-      if (u === 'exclusive' || g === 'exclusive') {
-        if (w && y) throw f.error('KeyAndValueProvided')
-        if (!w && !y) throw f.error('KeyOrValueRequired')
+var Fn = (e, t = !0) => {
+  gt?.(e, t)
+  let n = t ? [e, ...e.querySelectorAll('*')] : [e]
+  for (let r of n)
+    if (!Je(r))
+      for (let s of Array.from(r.attributes)) {
+        if (!s.name.startsWith('data-')) continue
+        let i = s.name.slice(5),
+          o = ke(i)
+        o && !ve.get(r)?.has(o) && Ke(r, i, s.value)
       }
-      let A = new Map()
-      if (y) {
-        let M
-        f.rx = (...k) => (M || (M = Nn(n, { R: c.returnsValue, w: c.argNames, M: A })), M(e, ...k))
+}
+var mt = (e) => {
+    for (let t of e.values())
+      try {
+        t()
+      } catch (n) {
+        reportError(n)
       }
-      let d = c.apply(f)
-      d && A.set('attribute', d)
-      let h = Me.get(e)
-      if (h) {
-        let M = h.get(s)
-        if (M) for (let k of M.values()) k()
-      } else ((h = new Map()), Me.set(e, h))
-      h.set(s, A)
+  },
+  Ke = (e, t, n, r) => {
+    let s
+    try {
+      let i = ke(t)
+      if (!i) return
+      let { pluginName: o, key: a, mods: l } = Cn(i),
+        c = pt.get(o)
+      if ((!r || dt.has(o)) && !!c) {
+        let u = {
+            el: e,
+            rawKey: i,
+            mods: l,
+            error: te.bind(0, {
+              plugin: { type: 'attribute', name: c.name },
+              element: { id: e.id, tag: e.tagName },
+              expression: { rawKey: i, key: a, value: n },
+            }),
+            key: a,
+            value: n,
+            loadedPluginNames: { actions: new Set(Oe.keys()), attributes: new Set(pt.keys()) },
+            rx: void 0,
+          },
+          p =
+            (c.requirement && (typeof c.requirement == 'string' ? c.requirement : c.requirement.key)) ||
+            'allowed',
+          g =
+            (c.requirement && (typeof c.requirement == 'string' ? c.requirement : c.requirement.value)) ||
+            'allowed',
+          E = a != null && a !== '',
+          w = n != null && n !== ''
+        if (E) {
+          if (p === 'denied') throw u.error('KeyNotAllowed')
+        } else if (p === 'must') throw u.error('KeyRequired')
+        if (w) {
+          if (g === 'denied') throw u.error('ValueNotAllowed')
+        } else if (g === 'must') throw u.error('ValueRequired')
+        if (p === 'exclusive' || g === 'exclusive') {
+          if (E && w) throw u.error('KeyAndValueProvided')
+          if (!E && !w) throw u.error('KeyOrValueRequired')
+        }
+        let m = new Map()
+        if (((s = m), w)) {
+          let D
+          u.rx = (...R) => (D || (D = Hn(n, { M: c.returnsValue, w: c.argNames, R: m })), D(e, ...R))
+        }
+        let v = c.apply(u)
+        v && m.set('attribute', v)
+        let F = ve.get(e)
+        F || ((F = new Map()), ve.set(e, F))
+        let q = F.get(i)
+        ;(F.set(i, m), (s = void 0), q && mt(q))
+      }
+    } catch (i) {
+      ;(s && mt(s), reportError(i))
     }
   },
-  Ut = (e) => e.split('.').reduce((t, n) => `${t}['${n}']`, '$'),
-  Nn = (e, { R: t = !1, w: n = [], M: r = new Map() } = {}) => {
-    let s = ''
-    if (t) {
+  Zt = (e) => e.split('.').reduce((t, n) => `${t}['${n}']`, '$'),
+  Hn = (e, { M: t = !1, w: n = [], R: r = new Map() } = {}) => {
+    let s = e.trim()
+    if (t && !/^return\s/.test(s)) {
       let i =
           /(?:\/(?:\\\/|[^/])*\/|"(?:\\"|[^"])*"|'(?:\\'|[^'])*'|`(?:\\`|[^`])*`|\(\s*(?:(?:function)\s*\(\s*\)|(?:\(\s*\))\s*=>)\s*(?:\{[\s\S]*?\}|[^;){]*)\s*\)\s*\(\s*\)|[^;])+/gm,
-        o = e.trim().match(i)
+        o = s.match(i)
       if (o) {
         let a = o.length - 1,
-          c = o[a].trim()
-        ;(c.startsWith('return') || (o[a] = `return (${c});`),
+          l = o[a].trim()
+        ;(l.startsWith('return') || (o[a] = `return (${l});`),
           (s = o.join(`;
 `)))
       }
-    } else s = e.trim()
-    ;((s = s.replace(
-      /(?:"[^"\\]*(?:\\.[^"\\]*)*"|'[^'\\]*(?:\\.[^'\\]*)*'|`[^`\\$]*(?:(?:\\.|\$(?!\{))[^`\\$]*)*`)|\$\{([^{}]*)\}|\$(\w+(?:[.-]\w+)*)/g,
+    }
+    s = s.replace(
+      /(?:"[^"\\]*(?:\\.[^"\\]*)*"|'[^'\\]*(?:\\.[^'\\]*)*'|`(?:\\.|[^`\\$]|\$(?!\{)|\$\{[^{}]*\})*`)|\$(\w+(?:[.-]\w+)*)|@([A-Za-z_$][\w$]*)\(/g,
       (i, o, a) =>
-        o === void 0 && a === void 0
-          ? i
-          : o !== void 0
-            ? `\${${o.replace(/\$(\w+(?:[.-]\w+)*)/g, (c, l) => Ut(l))}}`
-            : Ut(a)
-    )),
-      (s = s.replaceAll(/@([A-Za-z_$][\w$]*)\(/g, '__action("$1",evt,')))
+        i[0] === '`'
+          ? i.replace(
+              /\$\{([^{}]*)\}/g,
+              (l, c) =>
+                `\${${c.replace(/\$(\w+(?:[.-]\w+)*)/g, (f, u) => Zt(u)).replace(/@([A-Za-z_$][\w$]*)\(/g, '__action("$1",evt,')}}`
+            )
+          : o
+            ? Zt(o)
+            : a
+              ? `__action("${a}",evt,`
+              : i
+    )
     try {
-      let i = _e(['el', '$', '__action', 'evt', ...n], s)
+      let i = De(['el', '$', '__action', 'evt', ...n], s)
       return (o, ...a) => {
-        let c = (l, f, ...u) => {
-          let g = Ae.bind(0, {
-              plugin: { type: 'action', name: l },
+        let l = (c, f, ...u) => {
+          let p = te.bind(0, {
+              plugin: { type: 'action', name: c },
               element: { id: o.id, tag: o.tagName },
               expression: { fnContent: s, value: e },
             }),
-            w = Jt[l]
-          if (w) return w({ el: o, evt: f, error: g, cleanups: r }, ...u)
-          throw g('UndefinedAction')
+            g = Xt[c]
+          if (g) return g({ el: o, evt: f, error: p, cleanups: r }, ...u)
+          throw p('UndefinedAction')
         }
         try {
-          return i(o, ie, c, void 0, ...a)
-        } catch (l) {
+          return i(o, ue, l, void 0, ...a)
+        } catch (c) {
           throw (
-            console.error(l),
-            Ae(
+            console.error(c),
+            te(
               {
                 element: { id: o.id, tag: o.tagName },
                 expression: { fnContent: s, value: e },
-                error: l.message,
+                error: c.message,
               },
               'ExecuteExpression'
             )
@@ -688,14 +769,14 @@ var pt = (e, t, n, r) => {
     } catch (i) {
       throw (
         console.error(i),
-        Ae({ expression: { fnContent: s, value: e }, error: i.message }, 'GenerateExpression')
+        te({ expression: { fnContent: s, value: e }, error: i.message }, 'GenerateExpression')
       )
     }
   }
-V({
+$({
   name: 'peek',
   apply(e, t) {
-    F()
+    P()
     try {
       return t()
     } finally {
@@ -703,166 +784,170 @@ V({
     }
   },
 })
-V({
+$({
   name: 'setAll',
   apply(e, t, n) {
-    F()
-    let r = G(n)
-    ;(se(r, () => t), I(r), _())
+    P()
+    let r = W(n)
+    ;(fe(r, () => t), V(r), _())
   },
 })
-V({
+$({
   name: 'toggleAll',
   apply(e, t) {
-    F()
-    let n = G(t)
-    ;(se(n, (r) => !r), I(n), _())
+    P()
+    let n = W(t)
+    ;(fe(n, (r) => !r), V(n), _())
   },
 })
-var Qt = new Map(),
-  dt = (e) => !['GET', 'DELETE'].includes(e),
-  Le = (e, t, n = !0) =>
-    V({
+var tn = new Map(),
+  ht = (e) => !['GET', 'DELETE'].includes(e),
+  Ee = (e, t, n = !0) =>
+    $({
       name: e,
       apply: async (
         { el: r, evt: s, error: i, cleanups: o },
         a,
         {
-          selector: c,
-          headers: l,
+          selector: l,
+          headers: c,
           contentType: f = 'json',
-          filterSignals: { include: u = /.*/, exclude: g = /(^|\.)_/ } = {},
-          openWhenHidden: w = n,
-          payload: y,
-          requestCancellation: A = 'auto',
-          retry: d = 'auto',
-          retryInterval: h = 1e3,
-          retryScaler: M = 2,
-          retryMaxWait: k = 3e4,
-          retryMaxCount: le = 10,
+          filterSignals: { include: u = /.*/, exclude: p = /(^|\.)_/ } = {},
+          openWhenHidden: g = n,
+          payload: E,
+          requestCancellation: w = 'auto',
+          retry: m = 'auto',
+          retryInterval: v = 1e3,
+          retryScaler: F = 2,
+          retryMaxWait: q = 3e4,
+          retryMaxCount: D = 10,
         } = {}
       ) => {
-        let L = A instanceof AbortController ? A : new AbortController(),
-          q = `@${e}`
-        if (A === 'auto' || A === 'cleanup') {
-          let B = Qt.get(t) ?? new Map()
-          ;(B.get(a)?.abort(), B.set(a, L), Qt.set(t, B))
+        let R = w instanceof AbortController ? w : new AbortController(),
+          G = `@${e}`,
+          Q = w === 'cleanup',
+          I
+        if (w === 'auto' || Q) {
+          let j = tn.get(t) ?? new Map()
+          ;(j.get(a)?.abort(), j.set(a, R), tn.set(t, j))
         }
-        A === 'cleanup' &&
-          (o.get(q)?.(),
-          o.set(q, async () => {
-            ;(L.abort(), await Promise.resolve())
-          }))
-        let j = () => {}
+        Q &&
+          (o.get(G)?.(),
+          (I = async () => {
+            ;(R.abort(), await Promise.resolve())
+          }),
+          o.set(G, I))
+        let Pe = () => {}
         try {
-          if (!a?.length) throw i('FetchNoUrlProvided', { action: V })
-          let B = { Accept: 'text/event-stream, text/html, application/json', 'Datastar-Request': !0 }
-          ;(f === 'json' && dt(t) && (B['Content-Type'] = 'application/json'), Object.assign(B, l))
-          let Q = {
+          if (!a?.length) throw i('FetchNoUrlProvided', { action: $ })
+          let j = { Accept: 'text/event-stream, text/html, application/json', 'Datastar-Request': !0 }
+          ;(f === 'json' && ht(t) && (j['Content-Type'] = 'application/json'), Object.assign(j, c))
+          let oe = {
               b: '',
               method: t,
-              headers: B,
-              L: w,
-              v: d,
-              C: h,
-              N: M,
-              O: k,
-              P: le,
-              signal: L.signal,
-              F: async (v) => {
-                v.status >= 400 && ae(On, r, { status: v.status.toString() })
+              headers: j,
+              L: g,
+              v: m,
+              O: v,
+              C: F,
+              N: q,
+              P: D,
+              signal: R.signal,
+              _: async (T) => {
+                T.status >= 400 && de(kn, r, { status: T.status.toString() })
               },
-              _: (v) => {
-                if (!v.E.startsWith('datastar')) return
-                let Z = v.E,
+              F: (T) => {
+                if (!T.E.startsWith('datastar')) return
+                let H = T.E,
                   b = {}
-                for (let x of v.m.split(`
+                for (let S of T.m.split(`
 `)) {
-                  let C = x.indexOf(' '),
-                    fe = x.slice(0, C),
-                    D = x.slice(C + 1)
-                  ;(b[fe] ||= []).push(D)
+                  let Z = S.indexOf(' '),
+                    ae = S.slice(0, Z),
+                    B = S.slice(Z + 1)
+                  ;(b[ae] ||= []).push(B)
                 }
-                let E = Object.fromEntries(
-                  Object.entries(b).map(([x, C]) => [
-                    x,
-                    C.join(`
+                let k = Object.fromEntries(
+                  Object.entries(b).map(([S, Z]) => [
+                    S,
+                    Z.join(`
 `),
                   ])
                 )
-                ae(Z, r, E)
+                ;(!Q || r.isConnected) && de(H, r, k)
               },
-              onerror: (v) => {
-                if (Zt(v)) throw i('FetchExpectedTextEventStream', { url: a })
+              onerror: (T) => {
+                if (nn(T)) throw i('FetchExpectedTextEventStream', { url: a })
               },
             },
-            Oe = () => {
-              let v = new URL(a, p.baseURI),
-                Z = new URLSearchParams(v.search)
+            Te = () => {
+              let T = new URL(a, d.baseURI),
+                H = new URLSearchParams(T.search)
               if (f === 'json') {
-                F()
-                let b = y !== void 0 ? y : G({ include: u, exclude: g })
+                P()
+                let b = E !== void 0 ? E : W({ include: u, exclude: p })
                 _()
-                let E = JSON.stringify(b)
-                dt(t) ? (Q.body = E) : Z.set('datastar', E)
+                let k = JSON.stringify(b)
+                ht(t) ? (oe.body = k) : H.set('datastar', k)
               } else if (f === 'form') {
-                let b = c ? p.querySelector(c) : r.closest('form')
-                if (!b) throw i('FetchFormNotFound', { action: V, selector: c })
+                let b = l ? d.querySelector(l) : r.closest('form')
+                if (!b) throw i('FetchFormNotFound', { action: $, selector: l })
                 if (!b.noValidate && !b.checkValidity()) {
                   b.reportValidity()
                   return
                 }
-                let E = new FormData(b),
-                  x = r
-                if (r === b && s instanceof SubmitEvent) x = s.submitter
+                let k = new FormData(b),
+                  S = r
+                if (r === b && s instanceof SubmitEvent) S = s.submitter
                 else {
-                  let D = (he) => he.preventDefault()
-                  ;(b.addEventListener('submit', D),
-                    (j = () => {
-                      b.removeEventListener('submit', D)
+                  let B = (ce) => ce.preventDefault()
+                  ;(b.addEventListener('submit', B),
+                    (Pe = () => {
+                      b.removeEventListener('submit', B)
                     }))
                 }
-                if (x instanceof HTMLButtonElement || (x instanceof J && x.type === 'submit')) {
-                  let D = x.getAttribute('name')
-                  D && E.append(D, x.value)
+                if (S instanceof HTMLButtonElement || (S instanceof K && S.type === 'submit')) {
+                  let B = S.getAttribute('name')
+                  B && k.append(B, S.value)
                 }
-                let C = b.getAttribute('enctype') === 'multipart/form-data'
-                C || (B['Content-Type'] = 'application/x-www-form-urlencoded')
-                let fe = new URLSearchParams(E)
-                if (dt(t)) Q.body = C ? E : fe
-                else for (let [D, he] of fe) Z.append(D, he)
-              } else throw i('FetchInvalidContentType', { action: V, contentType: f })
-              return ((v.search = Z.toString()), (Q.b = v.toString()), Q)
+                let Z = b.getAttribute('enctype') === 'multipart/form-data'
+                Z || (j['Content-Type'] = 'application/x-www-form-urlencoded')
+                let ae = new URLSearchParams(k)
+                if (ht(t)) oe.body = Z ? k : ae
+                else for (let [B, ce] of ae) H.append(B, ce)
+              } else throw i('FetchInvalidContentType', { action: $, contentType: f })
+              return ((T.search = H.toString()), (oe.b = T.toString()), oe)
             }
-          ae(mt, r, {})
+          de(yt, r, {})
           try {
-            await Dn(r, Oe)
-          } catch (v) {
-            if (!Zt(v)) throw i('FetchFailed', { method: t, url: a, error: v.message })
+            await Gn(r, Te, Q)
+          } catch (T) {
+            if (!nn(T)) throw i('FetchFailed', { method: t, url: a, error: T.message })
           }
         } finally {
-          ;(ae(gt, r, {}), j(), o.delete(q))
+          ;(de(bt, r, {}), Pe(), o.get(G) === I && o.delete(G))
         }
       },
     })
-Le('get', 'GET', !1)
-Le('patch', 'PATCH')
-Le('post', 'POST')
-Le('put', 'PUT')
-Le('delete', 'DELETE')
-var mt = 'started',
-  gt = 'finished',
-  On = 'error',
-  Pn = 'retrying',
-  Fn = 'retries-failed',
-  ae = (e, t, n) => p.dispatchEvent(new CustomEvent(W, { detail: { type: e, el: t, argsRaw: n } })),
-  Zt = (e) => `${e}`.includes('text/event-stream'),
-  _n = async (e, t) => {
+Ee('get', 'GET', !1)
+Ee('patch', 'PATCH')
+Ee('post', 'POST')
+Ee('put', 'PUT')
+Ee('query', 'QUERY')
+Ee('delete', 'DELETE')
+var yt = 'started',
+  bt = 'finished',
+  kn = 'error',
+  Dn = 'retrying',
+  In = 'retries-failed',
+  de = (e, t, n) => d.dispatchEvent(new CustomEvent(Y, { detail: { type: e, el: t, argsRaw: n } })),
+  nn = (e) => `${e}`.includes('text/event-stream'),
+  Vn = async (e, t) => {
     let n = e.getReader(),
       r = await n.read()
     for (; !r.done;) (t(r.value), (r = await n.read()))
   },
-  Hn = (e) => {
+  $n = (e) => {
     let t,
       n,
       r,
@@ -870,15 +955,15 @@ var mt = 'started',
     return (i) => {
       if (!t) ((t = i), (n = 0), (r = -1))
       else {
-        let c = new Uint8Array(t.length + i.length)
-        ;(c.set(t), c.set(i, t.length), (t = c))
+        let l = new Uint8Array(t.length + i.length)
+        ;(l.set(t), l.set(i, t.length), (t = l))
       }
       let o = t.length,
         a = 0
       for (; n < o;) {
         s && (t[n] === 10 && (a = ++n), (s = !1))
-        let c = -1
-        for (; n < o && c === -1; ++n)
+        let l = -1
+        for (; n < o && l === -1; ++n)
           switch (t[n]) {
             case 58:
               r === -1 && (r = n - a)
@@ -886,39 +971,39 @@ var mt = 'started',
             case 13:
               s = !0
             case 10:
-              c = n
+              l = n
               break
           }
-        if (c === -1) break
-        ;(e(t.subarray(a, c), r), (a = n), (r = -1))
+        if (l === -1) break
+        ;(e(t.subarray(a, l), r), (a = n), (r = -1))
       }
       a === o ? (t = void 0) : a && ((t = t.subarray(a)), (n -= a))
     }
   },
-  kn = (e, t, n) => {
-    let r = Yt(),
+  qn = (e, t, n) => {
+    let r = rn(),
       s = new TextDecoder()
     return (i, o) => {
-      if (!i.length) (n?.(r), (r = Yt()))
+      if (!i.length) (n?.(r), (r = rn()))
       else if (o > 0) {
         let a = s.decode(i.subarray(0, o)),
-          c = o + (i[o + 1] === 32 ? 2 : 1),
-          l = s.decode(i.subarray(c))
+          l = o + (i[o + 1] === 32 ? 2 : 1),
+          c = s.decode(i.subarray(l))
         switch (a) {
           case 'data':
             r.m = r.m
               ? `${r.m}
-${l}`
-              : l
+${c}`
+              : c
             break
           case 'event':
-            r.E = l
+            r.E = c
             break
           case 'id':
-            e((r.H = l))
+            e((r.H = c))
             break
           case 'retry': {
-            let f = +l
+            let f = +c
             Number.isNaN(f) || t((r.v = f))
             break
           }
@@ -926,139 +1011,146 @@ ${l}`
       }
     }
   },
-  Yt = () => ({ m: '', E: '', H: '', v: void 0 }),
-  Dn = (e, t) =>
-    new Promise((n, r) => {
-      let s = t()
-      if (!s) return
-      let { b: i, signal: o, headers: a, F: c, _: l, L: f, v: u, C: g, N: w, O: y, P: A, $: d, ...h } = s,
-        M = { ...a },
-        k,
-        le = () => {
-          let b = t()
-          b && ((i = b.b), (h.body = b.body), Z())
+  rn = () => ({ m: '', E: '', H: '', v: void 0 }),
+  Gn = (e, t, n) =>
+    new Promise((r, s) => {
+      let i = t()
+      if (!i) return
+      let { b: o, signal: a, headers: l, _: c, F: f, L: u, v: p, O: g, C: E, N: w, P: m, $: v, ...F } = i,
+        q = { ...l },
+        D,
+        R = () => {
+          let H = t()
+          H && ((o = H.b), (F.body = H.body), T())
         },
-        L = () => {
-          ;(k.abort(), p.hidden || le())
+        G = () => {
+          ;(clearTimeout(Q), D.abort(), d.hidden || R())
         }
-      f || p.addEventListener('visibilitychange', L)
-      let q,
-        j = () => {
-          ;(p.removeEventListener('visibilitychange', L), clearTimeout(q), k.abort())
+      u || d.addEventListener('visibilitychange', G)
+      let Q,
+        I = () => {
+          ;(d.removeEventListener('visibilitychange', G), clearTimeout(Q), D.abort())
         }
-      o.addEventListener('abort', () => {
-        ;(j(), n())
+      a.addEventListener('abort', () => {
+        ;(I(), r())
       })
-      let B = c,
-        Q = 0,
-        Oe = g,
-        v = () => {
-          Q < A
-            ? (ae(Pn, e, {}), clearTimeout(q), (q = setTimeout(le, g)), Q++, (g = Math.min(g * w, y)))
-            : (ae(Fn, e, {}), j(), r('Max retries reached.'))
+      let Pe = c,
+        j = 0,
+        oe = g,
+        Te = () => {
+          j < m
+            ? (de(Dn, e, {}), clearTimeout(Q), (Q = setTimeout(R, g)), j++, (g = Math.min(g * E, w)))
+            : (de(In, e, {}), I(), s('Max retries reached.'))
         },
-        Z = async () => {
-          k = new AbortController()
-          let b = k.signal
+        T = async () => {
+          D = new AbortController()
+          let H = D.signal
           try {
-            let E = await fetch(i, { ...h, headers: M, signal: b })
-            await B(E)
-            let x = async (U, ye, Qe, Pe, ...Ze) => {
-                let St = { [Qe]: await ye.text() }
+            let b = await fetch(o, { ...F, headers: q, signal: H })
+            await Pe(b)
+            let k = async (J, Ae, Qe, _e, ...Ze) => {
+                let Lt = { [Qe]: await Ae.text() }
                 for (let Ye of Ze) {
-                  let Xe = ye.headers.get(`datastar-${ue(Ye)}`)
-                  if (Pe) {
-                    let Fe = Pe[Ye]
+                  let Xe = Ae.headers.get(`datastar-${ge(Ye)}`)
+                  if (_e) {
+                    let Fe = _e[Ye]
                     Fe && (Xe = typeof Fe == 'string' ? Fe : JSON.stringify(Fe))
                   }
-                  Xe && (St[Ye] = Xe)
+                  Xe && (Lt[Ye] = Xe)
                 }
-                ;(ae(U, e, St), j(), n())
+                ;((!n || e.isConnected) && de(J, e, Lt), I(), r())
               },
-              C = E.status,
-              fe = C === 204,
-              D = C >= 300 && C < 400,
-              he = C >= 400 && C < 600
-            if (C !== 200) {
-              if (u !== 'never' && !fe && !D && (u === 'always' || (u === 'error' && he))) {
-                v()
+              S = b.status,
+              Z = S === 204,
+              ae = S >= 300 && S < 400,
+              B = S >= 400 && S < 600
+            if (S !== 200) {
+              if (p !== 'never' && !Z && !ae && (p === 'always' || (p === 'error' && B))) {
+                Te()
                 return
               }
-              ;(j(), n())
+              ;(I(), r())
               return
             }
-            ;((Q = 0), (g = Oe))
-            let ze = E.headers.get('Content-Type')
-            if (ze?.includes('text/html'))
-              return await x(
+            let ce = b.headers.get('Content-Type')
+            if (ce?.includes('text/html'))
+              return await k(
                 'datastar-patch-elements',
-                E,
+                b,
                 'elements',
-                d,
+                v,
                 'selector',
                 'mode',
                 'namespace',
-                'useViewTransition'
+                'useViewTransition',
+                'viewTransitionSelector'
               )
-            if (ze?.includes('application/json'))
-              return await x('datastar-patch-signals', E, 'signals', d, 'onlyIfMissing')
-            if (ze?.includes('text/javascript')) {
-              let U = p.createElement('script'),
-                ye = E.headers.get('datastar-script-attributes')
-              if (ye) for (let [Pe, Ze] of Object.entries(JSON.parse(ye))) U.setAttribute(Pe, Ze)
-              let Qe = await E.text()
-              ;(Ee(U, Qe), p.head.appendChild(U), j())
+            if (ce?.includes('application/json'))
+              return await k('datastar-patch-signals', b, 'signals', v, 'onlyIfMissing')
+            if (ce?.includes('text/javascript')) {
+              let J = d.createElement('script'),
+                Ae = b.headers.get('datastar-script-attributes')
+              if (Ae) for (let [_e, Ze] of Object.entries(JSON.parse(Ae))) J.setAttribute(_e, Ze)
+              let Qe = await b.text()
+              ;(Re(J, Qe), d.head.appendChild(J), I())
               return
             }
             if (
-              (await _n(
-                E.body,
-                Hn(
-                  kn(
-                    (U) => {
-                      U ? (M['last-event-id'] = U) : delete M['last-event-id']
+              (await Vn(
+                b.body,
+                $n(
+                  qn(
+                    (J) => {
+                      J ? (q['last-event-id'] = J) : delete q['last-event-id']
                     },
-                    (U) => {
-                      Oe = g = U
+                    (J) => {
+                      oe = g = J
                     },
-                    l
+                    f
                   )
                 )
               ),
-              u === 'always' && !D)
-            ) {
-              v()
+              a.aborted || H.aborted)
+            )
+              return
+            if (((g = oe), p === 'always' && !ae)) {
+              Te()
               return
             }
-            ;(j(), n())
-          } catch {
-            if (!b.aborted)
-              try {
-                v()
-              } catch (E) {
-                ;(j(), r(E))
+            ;(I(), r())
+          } catch (b) {
+            if (!H.aborted) {
+              if (p === 'never') {
+                ;(I(), s(b))
+                return
               }
+              try {
+                Te()
+              } catch (k) {
+                ;(I(), s(k))
+              }
+            }
           }
         }
-      Z()
+      T()
     })
-m({
+h({
   name: 'attr',
   requirement: { value: 'must' },
   returnsValue: !0,
   apply({ el: e, key: t, rx: n }) {
-    let r = (a, c) => {
-        c === '' || c === !0
+    let r = (a, l) => {
+        l === '' || l === !0
           ? e.setAttribute(a, '')
-          : c === !1 || c == null
+          : l === !1 || l == null
             ? e.removeAttribute(a)
-            : typeof c == 'string'
-              ? e.setAttribute(a, c)
-              : typeof c == 'function'
-                ? e.setAttribute(a, c.toString())
+            : typeof l == 'string'
+              ? e.setAttribute(a, l)
+              : typeof l == 'function'
+                ? e.setAttribute(a, l.toString())
                 : e.setAttribute(
                     a,
-                    JSON.stringify(c, (l, f) => (typeof f == 'function' ? f.toString() : f))
+                    JSON.stringify(l, (c, f) => (typeof f == 'function' ? f.toString() : f))
                   )
       },
       s = t
@@ -1070,42 +1162,47 @@ m({
         : () => {
             i.disconnect()
             let a = n(),
-              c = Object.keys(a)
-            for (let l of c) r(l, a[l])
-            i.observe(e, { attributeFilter: c })
+              l = Object.keys(a)
+            for (let c of l) r(c, a[c])
+            i.observe(e, { attributeFilter: l })
           },
-      i = new R(s),
-      o = T(s)
+      i = new x(s),
+      o = A(s)
     return () => {
       ;(i.disconnect(), o())
     }
   },
 })
-var Je = (e, ...t) => ({
-    a: (n) => n[e],
+var ze = (e, ...t) => ({
+    c: (n) => n[e],
     f: (n, r) => {
       n[e] = r
     },
     o: t,
   }),
-  Xt = (e, ...t) => ({
-    a: (n) => n.getAttribute(e),
+  sn = (e, ...t) => ({
+    c: (n) => n.getAttribute(e),
     f: (n, r) => {
       n.setAttribute(e, `${r}`)
     },
     o: t,
   }),
-  en = (e = !1, ...t) => ({
-    a: (n, r) => (r === 'string' || (e && r === 'undefined') ? n.value : +n.value),
+  on = (e = !1, ...t) => ({
+    c: (n, r) =>
+      n instanceof K && n.validity.badInput
+        ? vt
+        : r === 'string' || (e && r === 'undefined')
+          ? n.value
+          : +n.value,
     f: (n, r) => {
-      n.value = `${r}`
+      n.value !== `${r}` && (n.value = `${r}`)
     },
     o: t,
   }),
-  In = () => {
+  jn = () => {
     let e = new Set()
     return {
-      a: (t, n) =>
+      c: (t, n) =>
         t.multiple
           ? [...t.selectedOptions].map((r) => (e.has(r.value) ? +r.value : r.value))
           : n === 'string' || n === 'undefined'
@@ -1126,223 +1223,227 @@ var Je = (e, ...t) => ({
       o: ['change'],
     }
   },
-  Vn = /^data:(?<mime>[^;]+);base64,(?<contents>.*)$/,
-  tn = Symbol('empty'),
-  nn = (e, t, n, r, s, i) => {
-    let o = z(CSS.escape(n)),
-      a = t ? `[${o}]` : `[${o}="${CSS.escape(r)}"]`
-    if (i === void 0 && e instanceof J && e.type === 'radio') {
-      let u = [...p.querySelectorAll(a)].find((g) => g instanceof J && g.checked)
-      u && S([[r, u.value]], { ifMissing: !0 })
+  Bn = /^data:(?<mime>[^;]+);base64,(?<contents>.*)$/,
+  vt = Symbol('empty'),
+  an = (e, t, n, r, s, i) => {
+    let o = n.split('__').filter((p) => p !== 'root'),
+      l = [o.join('__'), ...o.map((p, g) => [...o.slice(0, g + 1), 'root', ...o.slice(g + 1)].join('__'))]
+        .map((p) => {
+          let g = U(CSS.escape(p))
+          return t ? `[${g}]` : `[${g}="${CSS.escape(r)}"]`
+        })
+        .join(',')
+    if (i === void 0 && e instanceof K && e.type === 'radio') {
+      let p = [...d.querySelectorAll(l)].find((g) => g instanceof K && g.checked)
+      p && M([[r, p.value]], { ifMissing: !0 })
     }
     if (!Array.isArray(i) || (e instanceof HTMLSelectElement && e.multiple))
-      return (S([[r, s.a(e, typeof i)]], { ifMissing: !0 }), r)
-    let c = p.querySelectorAll(a),
-      l = [],
-      f = 0
-    for (let u of c) {
-      if ((l.push([`${r}.${f}`, s.a(u, typeof (N(i, f) ? i[f] : void 0))]), e === u)) break
-      f++
+      return (M([[r, s.c(e, typeof i)]], { ifMissing: !0 }), r)
+    let c = d.querySelectorAll(l),
+      f = [],
+      u = 0
+    for (let p of c) {
+      if ((f.push([`${r}.${u}`, s.c(p, typeof (C(i, u) ? i[u] : void 0))]), e === p)) break
+      u++
     }
-    return (S(l, { ifMissing: !0 }), `${r}.${f}`)
+    return (M(f, { ifMissing: !0 }), `${r}.${u}`)
   }
-m({
+h({
   name: 'bind',
   requirement: 'exclusive',
   apply({ el: e, key: t, rawKey: n, mods: r, value: s, error: i }) {
-    let o = t != null ? H(t, r) : s,
+    let o = t != null ? O(t, r) : s,
       a = r.get('prop'),
-      c = r.get('event'),
-      l = null
-    if (e instanceof J)
+      l = r.get('event'),
+      c
+    if (e instanceof K)
       switch (e.type) {
         case 'range':
         case 'number':
-          l = en(!1, 'input')
+          c = on(!1, 'input')
           break
         case 'checkbox':
-          l = {
-            a: (d, h) =>
-              d.value !== 'on'
-                ? h === 'boolean'
-                  ? d.checked
-                  : d.checked
-                    ? d.value
+          c = {
+            c: (m, v) =>
+              m.value !== 'on'
+                ? v === 'boolean'
+                  ? m.checked
+                  : m.checked
+                    ? m.value
                     : ''
-                : h === 'string'
-                  ? d.checked
-                    ? d.value
+                : v === 'string'
+                  ? m.checked
+                    ? m.value
                     : ''
-                  : d.checked,
-            f: (d, h) => {
-              d.checked = typeof h == 'string' ? h === d.value : h
+                  : m.checked,
+            f: (m, v) => {
+              m.checked = typeof v == 'string' ? v === m.value : v
             },
             o: ['input'],
           }
           break
         case 'radio':
           ;(e.getAttribute('name')?.length || e.setAttribute('name', o),
-            (l = {
-              a: (d, h) => (d.checked ? (h === 'number' ? +d.value : d.value) : tn),
-              f: (d, h) => {
-                d.checked = h === (typeof h == 'number' ? +d.value : d.value)
+            (c = {
+              c: (m, v) => (m.checked ? (v === 'number' ? +m.value : m.value) : vt),
+              f: (m, v) => {
+                m.checked = v === (typeof v == 'number' ? +m.value : m.value)
               },
               o: ['input'],
             }))
           break
         case 'file': {
-          let d = () => {
-            let h = [...(e.files || [])],
-              M = []
+          let m = () => {
+            let v = [...(e.files || [])],
+              F = []
             Promise.all(
-              h.map(
-                (k) =>
-                  new Promise((le) => {
-                    let L = new FileReader()
-                    ;((L.onload = () => {
-                      if (typeof L.result != 'string')
-                        throw i('InvalidFileResultType', { resultType: typeof L.result })
-                      let q = L.result.match(Vn)
-                      if (!q?.groups) throw i('InvalidDataUri', { result: L.result })
-                      M.push({ name: k.name, contents: q.groups.contents, mime: q.groups.mime })
+              v.map(
+                (q) =>
+                  new Promise((D) => {
+                    let R = new FileReader()
+                    ;((R.onload = () => {
+                      if (typeof R.result != 'string')
+                        throw i('InvalidFileResultType', { resultType: typeof R.result })
+                      let G = R.result.match(Bn)
+                      if (!G?.groups) throw i('InvalidDataUri', { result: R.result })
+                      F.push({ name: q.name, contents: G.groups.contents, mime: G.groups.mime })
                     }),
-                      (L.onloadend = () => le()),
-                      L.readAsDataURL(k))
+                      (R.onloadend = () => D()),
+                      R.readAsDataURL(q))
                   })
               )
             ).then(() => {
-              S([[o, M]])
+              M([[o, F]])
             })
           }
           return (
-            e.addEventListener('change', d),
+            e.addEventListener('change', m),
             () => {
-              e.removeEventListener('change', d)
+              e.removeEventListener('change', m)
             }
           )
         }
         default:
-          l = en(!0, 'input')
+          c = on(!0, 'input')
       }
     else
       e instanceof HTMLSelectElement
-        ? (l = In())
+        ? (c = jn())
         : e instanceof HTMLTextAreaElement
-          ? (l = Je('value', 'input'))
+          ? (c = ze('value', 'input'))
           : e instanceof HTMLElement && e.tagName.includes('-')
-            ? (l = 'value' in e ? Je('value', 'input', 'change') : Xt('value', 'input', 'change'))
+            ? (c = 'value' in e ? ze('value', 'input', 'change') : sn('value', 'input', 'change'))
             : e instanceof HTMLElement && 'value' in e
-              ? (l = Je('value', 'change'))
-              : (l = Xt('value', 'change'))
-    if (!l) throw i('InvalidBindAdapter')
+              ? (c = ze('value', 'change'))
+              : (c = sn('value', 'change'))
     let f = a && [...a][0]
     if (a && !f) throw i('BindPropNameMissing')
     if (f) {
-      let d = $t(f)
-      l = Je(d, ...(c ? [...c] : l.o))
-    } else c && (l.o = [...c])
-    let u = nn(e, t, n, o, l, oe(o)),
-      g = () => {
-        let d = oe(u)
-        if (d != null) {
-          let h = l.a(e, typeof d)
-          h !== tn && S([[u, h]])
+      let m = Nt(f)
+      c = ze(m, ...(l ? [...l] : c.o))
+    } else l && (c.o = [...l])
+    let u = an(e, t, n, o, c, pe(o)),
+      p = () => {
+        let m = pe(u)
+        if (m != null) {
+          let v = c.c(e, typeof m)
+          v !== vt && M([[u, v]])
         }
       },
-      w = () => {
-        l.f(e, oe(u))
+      g = () => {
+        c.f(e, pe(u))
       }
-    for (let d of l.o) e.addEventListener(d, g)
-    e.addEventListener(be, g)
-    let y = T(w),
-      A =
+    for (let m of c.o) e.addEventListener(m, p)
+    e.addEventListener(Me, p)
+    let E = A(g),
+      w =
         e instanceof HTMLSelectElement
-          ? new R(() => {
-              ;(y(), (u = nn(e, t, n, o, l, oe(o))), (y = T(w)))
+          ? new x(() => {
+              ;(E(), (u = an(e, t, n, o, c, pe(o))), (E = A(g)))
             })
           : null
     return (
-      A?.observe(e, { attributeFilter: ['multiple'] }),
+      w?.observe(e, { attributeFilter: ['multiple'] }),
       () => {
-        ;(A?.disconnect(), y())
-        for (let d of l.o) e.removeEventListener(d, g)
-        e.removeEventListener(be, g)
+        ;(w?.disconnect(), E())
+        for (let m of c.o) e.removeEventListener(m, p)
+        e.removeEventListener(Me, p)
       }
     )
   },
 })
-m({
+h({
   name: 'class',
   requirement: { value: 'must' },
   returnsValue: !0,
   apply({ key: e, el: t, mods: n, rx: r }) {
-    e &&= H(e, n, 'kebab')
+    e &&= O(e, n, 'kebab')
     let s,
       i = () => {
         ;(o.disconnect(), (s = e ? { [e]: r() } : r()))
-        for (let c in s) {
-          let l = c.split(/\s+/).filter((f) => f.length > 0)
-          if (s[c]) for (let f of l) t.classList.contains(f) || t.classList.add(f)
-          else for (let f of l) t.classList.contains(f) && t.classList.remove(f)
+        for (let l in s) {
+          let c = l.split(/\s+/).filter((f) => f.length > 0)
+          if (s[l]) for (let f of c) t.classList.contains(f) || t.classList.add(f)
+          else for (let f of c) t.classList.contains(f) && t.classList.remove(f)
         }
         o.observe(t, { attributeFilter: ['class'] })
       },
-      o = new R(i),
-      a = T(i)
+      o = new x(i),
+      a = A(i)
     return () => {
       ;(o.disconnect(), a())
-      for (let c in s) {
-        let l = c.split(/\s+/).filter((f) => f.length > 0)
-        for (let f of l) t.classList.remove(f)
+      for (let l in s) {
+        let c = l.split(/\s+/).filter((f) => f.length > 0)
+        for (let f of c) t.classList.remove(f)
       }
     }
   },
 })
-m({
+h({
   name: 'computed',
   requirement: { value: 'must' },
   returnsValue: !0,
   apply({ key: e, mods: t, rx: n, error: r }) {
-    if (e) S([[H(e, t), je(n)]])
+    if (e) M([[O(e, t), Ue(n)]])
     else {
       let s = Object.assign({}, n())
-      ;(se(s, (i) => {
-        if (typeof i == 'function') return je(i)
+      ;(fe(s, (i) => {
+        if (typeof i == 'function') return Ue(i)
         throw r('ComputedExpectedFunction')
       }),
-        I(s))
+        V(s))
     }
   },
 })
-m({ name: 'effect', requirement: { key: 'denied', value: 'must' }, apply: ({ rx: e }) => T(e) })
-m({
+h({ name: 'effect', requirement: { key: 'denied', value: 'must' }, apply: ({ rx: e }) => A(e) })
+h({
   name: 'indicator',
   requirement: 'exclusive',
   apply({ el: e, key: t, mods: n, value: r }) {
-    let s = t != null ? H(t, n) : r,
+    let s = t != null ? O(t, n) : r,
       i = 0
-    S([[s, !1]])
+    M([[s, !1]])
     let o = (a) => {
-      let { type: c, el: l } = a.detail
-      if (l === e)
-        switch (c) {
-          case mt:
-            ;(i++, S([[s, !0]]))
+      let { type: l, el: c } = a.detail
+      if (c === e)
+        switch (l) {
+          case yt:
+            ;(i++, M([[s, !0]]))
             break
-          case gt:
-            ;((i = Math.max(0, i - 1)), S([[s, i > 0]]))
+          case bt:
+            ;((i = Math.max(0, i - 1)), M([[s, i > 0]]))
             break
         }
     }
     return (
-      p.addEventListener(W, o),
+      d.addEventListener(Y, o),
       () => {
-        ;((i = 0), S([[s, !1]]), p.removeEventListener(W, o))
+        ;((i = 0), M([[s, !1]]), d.removeEventListener(Y, o))
       }
     )
   },
 })
-var te = (e) => {
+var se = (e) => {
     for (let t of e)
       return t.endsWith('ms')
         ? +t.slice(0, -2)
@@ -1351,17 +1452,17 @@ var te = (e) => {
           : Number.parseFloat(t)
     return 0
   },
-  ce = (e, t) => e.has(t.toLowerCase()),
-  rn = (e, t = '') => {
+  me = (e, t) => e.has(t.toLowerCase()),
+  cn = (e, t = '') => {
     if (e) for (let n of e) return n
     return t
   }
-var ht =
+var Et =
     (e, t) =>
     (...n) => {
       setTimeout(e, t, ...n)
     },
-  sn = (e, t, n = !0, r = !1, s = !1) => {
+  ln = (e, t, n = !0, r = !1, s = !1) => {
     let i = null,
       o = 0
     return (...a) => {
@@ -1373,277 +1474,282 @@ var ht =
           }, t))))
     }
   },
-  de = (e, t) => {
+  Se = (e, t) => {
     let n = t.get('delay')
     if (n) {
-      let i = te(n)
-      e = ht(e, i)
+      let i = se(n)
+      e = Et(e, i)
     }
     let r = t.get('debounce')
     if (r) {
-      let i = te(r),
-        o = ce(r, 'leading'),
-        a = !ce(r, 'notrailing')
-      e = sn(e, i, o, a, !0)
+      let i = se(r),
+        o = me(r, 'leading'),
+        a = !me(r, 'notrailing')
+      e = ln(e, i, o, a, !0)
     }
     let s = t.get('throttle')
     if (s) {
-      let i = te(s),
-        o = !ce(s, 'noleading'),
-        a = ce(s, 'trailing')
-      e = sn(e, i, o, a)
+      let i = se(s),
+        o = !me(s, 'noleading'),
+        a = me(s, 'trailing')
+      e = ln(e, i, o, a)
     }
     return e
   }
-var yt = (e) => 'startViewTransition' in e,
-  ne = (e, t) => {
-    if (t.has('viewtransition') && yt(p)) {
+var St = (e) => 'startViewTransition' in e,
+  ie = (e, t) => {
+    if (t.has('viewtransition') && St(d)) {
       let n = e
-      e = (...r) => p.startViewTransition(() => n(...r))
+      e = (...r) => d.startViewTransition(() => n(...r))
     }
     return e
   }
-m({
+h({
   name: 'init',
   requirement: { key: 'denied', value: 'must' },
   apply({ rx: e, mods: t }) {
     let n = () => {
-      O()
+      L()
       try {
         e()
       } finally {
-        P()
+        N()
       }
     }
-    n = ne(n, t)
+    n = ie(n, t)
     let r = 0,
       s = t.get('delay')
-    ;(s && ((r = te(s)), r > 0 && (n = ht(n, r))), n())
+    ;(s && ((r = se(s)), r > 0 && (n = Et(n, r))), n())
   },
 })
-m({
+h({
   name: 'json-signals',
   requirement: { key: 'denied' },
   apply({ el: e, value: t, mods: n }) {
     let r = n.has('terse') ? 0 : 2,
       s = {}
-    t && (s = pe(t))
+    t && (s = he(t))
     let i = () => {
         ;(o.disconnect(),
-          (e.textContent = JSON.stringify(G(s), null, r)),
+          (e.textContent = JSON.stringify(W(s), null, r)),
           o.observe(e, { childList: !0, characterData: !0, subtree: !0 }))
       },
-      o = new R(i),
-      a = T(i)
+      o = new x(i),
+      a = A(i)
     return () => {
       ;(o.disconnect(), a())
     }
   },
 })
-m({
+h({
   name: 'on',
   requirement: 'must',
   argNames: ['evt'],
   apply({ el: e, key: t, mods: n, rx: r }) {
-    let s = e
-    n.has('window') ? (s = window) : n.has('document') && (s = p)
-    let i = (l) => {
-      O()
-      try {
-        r(l)
-      } finally {
-        P()
+    let s = !0,
+      i = e
+    n.has('window') ? (i = window) : n.has('document') && (i = d)
+    let o = (f) => {
+      if (s) {
+        L()
+        try {
+          r(f)
+        } finally {
+          N()
+        }
       }
     }
-    ;((i = ne(i, n)), (i = de(i, n)))
-    let o = H(t, n, 'kebab'),
-      a = { capture: n.has('capture'), passive: n.has('passive'), once: n.has('once') }
+    ;((o = ie(o, n)), (o = Se(o, n)))
+    let a = O(t, n, 'kebab'),
+      l = { capture: n.has('capture'), passive: n.has('passive'), once: n.has('once') }
     if (n.has('outside')) {
-      s = p
-      let l = i
-      i = (f) => {
-        e.contains(f?.target) || l(f)
+      i = d
+      let f = o
+      o = (u) => {
+        e.contains(u?.target) || f(u)
       }
     }
-    ;(o === W || o === re) && (s = p)
-    let c = (l) => {
-      ;(l &&
-        (n.has('prevent') && l.preventDefault(),
-        n.has('stop') && l.stopPropagation(),
-        e instanceof HTMLFormElement && o === 'submit' && l.preventDefault()),
-        i(l))
+    ;(a === Y || a === le) && (i = d)
+    let c = (f) => {
+      ;(f &&
+        (n.has('prevent') && f.preventDefault(),
+        n.has('stop') && f.stopPropagation(),
+        e instanceof HTMLFormElement && a === 'submit' && f.preventDefault()),
+        o(f))
     }
     return (
-      s.addEventListener(o, c, a),
+      i.addEventListener(a, c, l),
       () => {
-        s.removeEventListener(o, c, a)
+        ;((s = !1), i.removeEventListener(a, c, l))
       }
     )
   },
 })
-var on = (e, t, n) => Math.max(t, Math.min(n, e))
-var bt = new WeakSet()
-m({
+var fn = (e, t, n) => Math.max(t, Math.min(n, e))
+var Tt = new WeakSet()
+h({
   name: 'on-intersect',
   requirement: { key: 'denied', value: 'must' },
   apply({ el: e, mods: t, rx: n }) {
     let r = () => {
-      O()
+      L()
       try {
         n()
       } finally {
-        P()
+        N()
       }
     }
-    ;((r = ne(r, t)), (r = de(r, t)))
+    ;((r = ie(r, t)), (r = Se(r, t)))
     let s = { threshold: 0 }
     if (t.has('full')) s.threshold = 1
     else if (t.has('half')) s.threshold = 0.5
     else {
       let a = t.get('threshold')
-      a && (s.threshold = on(Number(rn(a)), 0, 100) / 100)
+      a && (s.threshold = fn(Number(cn(a)), 0, 100) / 100)
     }
     let i = t.has('exit'),
       o = new IntersectionObserver((a) => {
-        for (let c of a) c.isIntersecting !== i && (r(), o && bt.has(e) && o.disconnect())
+        for (let l of a) l.isIntersecting !== i && (r(), o && Tt.has(e) && o.disconnect())
       }, s)
     return (
       o.observe(e),
-      t.has('once') && bt.add(e),
+      t.has('once') && Tt.add(e),
       () => {
-        ;(t.has('once') || bt.delete(e), o && (o.disconnect(), (o = null)))
+        ;(t.has('once') || Tt.delete(e), o && (o.disconnect(), (o = null)))
       }
     )
   },
 })
-m({
+h({
   name: 'on-interval',
   requirement: { key: 'denied', value: 'must' },
   apply({ mods: e, rx: t }) {
     let n = () => {
-      O()
+      L()
       try {
         t()
       } finally {
-        P()
+        N()
       }
     }
-    n = ne(n, e)
+    n = ie(n, e)
     let r = 1e3,
       s = e.get('duration')
-    s && ((r = te(s)), ce(s, 'leading') && n())
+    s && ((r = se(s)), me(s, 'leading') && n())
     let i = setInterval(n, r)
     return () => {
       clearInterval(i)
     }
   },
 })
-m({
+h({
   name: 'on-signal-patch',
   requirement: { value: 'must' },
   argNames: ['patch'],
   returnsValue: !0,
   apply({ el: e, key: t, mods: n, rx: r, error: s }) {
     if (t && t !== 'filter') throw s('KeyNotAllowed')
-    let i = z(`${this.name}-filter`),
+    let i = U(`${this.name}-filter`),
       o = e.getAttribute(i),
       a = {}
-    o && (a = pe(o))
-    let c = !1,
-      l = de((f) => {
-        if (c) return
-        F()
-        let u = G(a, f.detail)
-        if ((_(), !xt(u))) {
-          ;((c = !0), O())
+    o && (a = he(o))
+    let l = !1,
+      c = Se((u) => {
+        if (!l) {
+          ;((l = !0), L())
           try {
             r(u)
           } finally {
-            ;(P(), (c = !1))
+            ;(N(), (l = !1))
           }
         }
-      }, n)
+      }, n),
+      f = (u) => {
+        P()
+        let p = W(a, u.detail)
+        ;(_(), Dt(p) || c(p))
+      }
     return (
-      p.addEventListener(re, l),
+      d.addEventListener(le, f),
       () => {
-        p.removeEventListener(re, l)
+        d.removeEventListener(le, f)
       }
     )
   },
 })
-m({
+h({
   name: 'ref',
   requirement: 'exclusive',
   apply({ el: e, key: t, mods: n, value: r }) {
-    let s = t != null ? H(t, n) : r
-    S([[s, e]])
+    let s = t != null ? O(t, n) : r
+    M([[s, e]])
   },
 })
-var an = 'none',
-  cn = 'display'
-m({
+var un = 'none',
+  pn = 'display'
+h({
   name: 'show',
   requirement: { key: 'denied', value: 'must' },
   returnsValue: !0,
   apply({ el: e, rx: t }) {
     let n = () => {
         ;(r.disconnect(),
-          t() ? e.style.display === an && e.style.removeProperty(cn) : e.style.setProperty(cn, an),
+          t() ? e.style.display === un && e.style.removeProperty(pn) : e.style.setProperty(pn, un),
           r.observe(e, { attributeFilter: ['style'] }))
       },
-      r = new R(n),
-      s = T(n)
+      r = new x(n),
+      s = A(n)
     return () => {
       ;(r.disconnect(), s())
     }
   },
 })
-m({
+h({
   name: 'signals',
   returnsValue: !0,
   apply({ key: e, mods: t, rx: n }) {
     let r = t.has('ifmissing')
     if (e) {
-      e = H(e, t)
+      e = O(e, t)
       let s = n?.()
-      S([[e, s]], { ifMissing: r })
+      M([[e, s]], { ifMissing: r })
     } else {
       let s = Object.assign({}, n?.())
-      I(s, { ifMissing: r })
+      V(s, { ifMissing: r })
     }
   },
 })
-m({
+h({
   name: 'style',
   requirement: { value: 'must' },
   returnsValue: !0,
   apply({ key: e, el: t, rx: n }) {
     let { style: r } = t,
       s = new Map(),
-      i = (l, f) => {
-        let u = s.get(l)
+      i = (c, f) => {
+        let u = s.get(c)
         !f && f !== 0
-          ? u !== void 0 && (u ? r.setProperty(l, u) : r.removeProperty(l))
-          : (u === void 0 && s.set(l, r.getPropertyValue(l)), r.setProperty(l, String(f)))
+          ? u !== void 0 && (u ? r.setProperty(c, u) : r.removeProperty(c))
+          : (u === void 0 && s.set(c, r.getPropertyValue(c)), r.setProperty(c, String(f)))
       },
       o = () => {
         if ((a.disconnect(), e)) i(e, n())
         else {
-          let l = n()
-          for (let [f, u] of s) f in l || (u ? r.setProperty(f, u) : r.removeProperty(f))
-          for (let f in l) i(ue(f), l[f])
+          let c = n()
+          for (let [f, u] of s) f in c || (u ? r.setProperty(f, u) : r.removeProperty(f))
+          for (let f in c) i(ge(f), c[f])
         }
         a.observe(t, { attributeFilter: ['style'] })
       },
-      a = new R(o),
-      c = T(o)
+      a = new x(o),
+      l = A(o)
     return () => {
-      ;(a.disconnect(), c())
-      for (let [l, f] of s) f ? r.setProperty(l, f) : r.removeProperty(l)
+      ;(a.disconnect(), l())
+      for (let [c, f] of s) f ? r.setProperty(c, f) : r.removeProperty(c)
     }
   },
 })
-m({
+h({
   name: 'text',
   requirement: { key: 'denied', value: 'must' },
   returnsValue: !0,
@@ -1653,102 +1759,103 @@ m({
           (e.textContent = `${t()}`),
           r.observe(e, { childList: !0, characterData: !0, subtree: !0 }))
       },
-      r = new R(n),
-      s = T(n)
+      r = new x(n),
+      s = A(n)
     return () => {
       ;(r.disconnect(), s())
     }
   },
 })
-var $n = ['remove', 'outer', 'inner', 'replace', 'prepend', 'append', 'before', 'after'],
-  qn = ['html', 'svg', 'mathml']
-xe({
+var z = (e) => e.getAttribute('id') ?? '',
+  Un = ['remove', 'outer', 'inner', 'replace', 'prepend', 'append', 'before', 'after'],
+  Wn = ['html', 'svg', 'mathml']
+Ce({
   name: 'datastar-patch-elements',
   apply(e, t) {
     let n = typeof t.selector == 'string' ? t.selector : '',
       r = typeof t.mode == 'string' ? t.mode : 'outer',
       s = typeof t.namespace == 'string' ? t.namespace : 'html',
-      i = Be(t.useViewTransition),
+      i = He(t.useViewTransition),
       o = typeof t.viewTransitionSelector == 'string' ? t.viewTransitionSelector : '',
       a = t.elements
-    if (!$n.includes(r)) throw e.error('PatchElementsInvalidMode', { mode: r })
+    if (!Un.includes(r)) throw e.error('PatchElementsInvalidMode', { mode: r })
     if (!n && r !== 'outer' && r !== 'replace') throw e.error('PatchElementsExpectedSelector')
-    if (!qn.includes(s)) throw e.error('PatchElementsInvalidNamespace', { namespace: s })
-    let c = { k: n, D: r, I: s, V: a }
+    if (!Wn.includes(s)) throw e.error('PatchElementsInvalidNamespace', { namespace: s })
+    let l = { k: n, D: r, I: s, V: a }
     if (i) {
-      let l = p
+      let c = d
       if (o) {
-        let f = p.querySelector(o)
-        f && (l = f)
+        let f = d.querySelector(o)
+        f && (c = f)
       }
-      yt(l) ? l.startViewTransition(() => vt(e, c)) : vt(e, c)
-    } else vt(e, c)
+      St(c) ? c.startViewTransition(() => At(e, l)) : At(e, l)
+    } else At(e, l)
   },
 })
-var vt = ({ error: e }, { k: t, D: n, I: r, V: s }) => {
-    let i = p.createDocumentFragment(),
+var At = ({ error: e }, { k: t, D: n, I: r, V: s }) => {
+    let i = d.createDocumentFragment(),
       o = typeof s != 'string' && !!s
     if (typeof s == 'string') {
       let a = s.replace(/<svg(\s[^>]*>|>)([\s\S]*?)<\/svg>/gim, ''),
-        c = /<\/html>/.test(a),
-        l = /<\/head>/.test(a),
+        l = /<\/html>/.test(a),
+        c = /<\/head>/.test(a),
         f = /<\/body>/.test(a),
         u = r === 'svg' ? 'svg' : r === 'mathml' ? 'math' : '',
-        g = u ? `<${u}>${s}</${u}>` : s,
-        w = c || l || f ? s : `<body><template>${g}</template></body>`,
-        y = new DOMParser().parseFromString(rt(w), 'text/html')
-      if (c) i.appendChild(y.documentElement)
-      else if (l && f) (i.appendChild(y.head), i.appendChild(y.body))
-      else if (l) i.appendChild(y.head)
-      else if (f) i.appendChild(y.body)
+        p = u ? `<${u}>${s}</${u}>` : s,
+        g = l || c || f ? s : `<body><template>${p}</template></body>`,
+        E = new DOMParser().parseFromString(rt(g), 'text/html')
+      if (l) i.appendChild(E.documentElement)
+      else if (c && f) (i.appendChild(E.head), i.appendChild(E.body))
+      else if (c) i.appendChild(E.head)
+      else if (f) i.appendChild(E.body)
       else if (u) {
-        let A = y.querySelector('template').content.querySelector(u)
-        for (let d of A.childNodes) i.appendChild(d)
-      } else i = y.querySelector('template').content
+        let w = E.querySelector('template').content.querySelector(u)
+        for (let m of w.childNodes) i.appendChild(m)
+      } else i = E.querySelector('template').content
     } else s && (s instanceof DocumentFragment ? (i = s) : s instanceof Element && i.appendChild(s))
     if (!t && (n === 'outer' || n === 'replace')) {
       let a = Array.from(i.children)
-      for (let c of a) {
-        let l
-        if (c instanceof HTMLHtmlElement) l = p.documentElement
-        else if (c instanceof HTMLBodyElement) l = p.body
-        else if (c instanceof HTMLHeadElement) l = p.head
-        else if (((l = p.getElementById(c.id)), !l)) {
-          console.warn(e('PatchElementsNoTargetsFound'), { element: { id: c.id } })
+      for (let l of a) {
+        let c
+        if (l instanceof HTMLHtmlElement) c = d.documentElement
+        else if (l instanceof HTMLBodyElement) c = d.body
+        else if (l instanceof HTMLHeadElement) c = d.head
+        else if (((c = d.getElementById(z(l))), !c)) {
+          console.warn(e('PatchElementsNoTargetsFound'), { element: { id: z(l) } })
           continue
         }
-        fn(n, c, [l], !0)
+        mn(n, l, [c], !0)
       }
     } else {
-      let a = p.querySelectorAll(t)
+      let a = d.querySelectorAll(t)
       if (!a.length) {
         console.warn(e('PatchElementsNoTargetsFound'), { selector: t })
         return
       }
-      let c = o && n !== 'remove' ? [a[0]] : a
-      ;(c.length === 1 && (o = !0), fn(n, i, c, o))
+      let l = o && n !== 'remove' ? [a[0]] : a
+      ;(l.length === 1 && (o = !0), mn(n, i, l, o))
     }
   },
-  Tt = new WeakSet()
-for (let e of p.querySelectorAll('script')) Tt.add(e)
-var mn = (e) => {
+  Rt = new WeakSet()
+for (let e of d.querySelectorAll('script')) Rt.add(e)
+var bn = (e) => {
     let t = e instanceof HTMLScriptElement ? [e] : e.querySelectorAll('script')
     for (let n of t)
-      if (!Tt.has(n)) {
-        let r = p.createElement('script')
+      if (!Rt.has(n)) {
+        let r = d.createElement('script')
         for (let { name: s, value: i } of n.attributes) r.setAttribute(s, i)
-        ;(Ee(r, n.text), n.replaceWith(r), Tt.add(r))
+        ;(Re(r, n.text), n.replaceWith(r), Rt.add(r))
       }
   },
-  ln = (e, t, n, r) => {
+  dn = (e, t, n, r) => {
     let s = !1
     for (let i of e) {
       if (r && s) break
       let o = r ? t : t.cloneNode(!0)
-      ;(mn(o), i[n](o), (s = !0))
+      ;(bn(o), i[n](o), (s = !0))
     }
   },
-  fn = (e, t, n, r) => {
+  mn = (e, t, n, r) => {
     switch (e) {
       case 'remove':
         for (let s of n) s.remove()
@@ -1760,205 +1867,251 @@ var mn = (e) => {
           for (let i of n) {
             if (r && s) break
             let o = r ? t : t.cloneNode(!0)
-            ;(jn(i, o, e), mn(i))
+            ;(Kn(i, o, e), bn(i))
             let a = i.closest('[data-scope-children]')
             ;(a && a.dispatchEvent(new CustomEvent(et, { bubbles: !1 })), (s = !0))
           }
         }
         break
       case 'replace':
-        ln(n, t, 'replaceWith', r)
+        dn(n, t, 'replaceWith', r)
         break
       case 'prepend':
       case 'append':
       case 'before':
       case 'after':
-        ln(n, t, e, r)
+        dn(n, t, e, r)
     }
   },
-  $ = new Map(),
-  ge = new Set(),
-  me = new Map(),
-  Ce = new Set(),
-  Ke = p.createElement('div')
-Ke.hidden = !0
-var Ne = z('ignore-morph'),
-  Gn = `[${Ne}]`,
-  jn = (e, t, n = 'outer') => {
-    if ((ee(e) && ee(t) && e.hasAttribute(Ne) && t.hasAttribute(Ne)) || e.parentElement?.closest(Gn)) return
-    let r = p.createElement('div')
-    ;(r.append(t), p.body.insertAdjacentElement('afterend', Ke))
-    let s = e.querySelectorAll('[id]')
-    for (let { id: a, tagName: c } of s) me.has(a) ? Ce.add(a) : me.set(a, c)
-    ;(e instanceof Element && e.id && (me.has(e.id) ? Ce.add(e.id) : me.set(e.id, e.tagName)), ge.clear())
-    let i = r.querySelectorAll('[id]')
-    for (let { id: a, tagName: c } of i) ge.has(a) ? Ce.add(a) : me.get(a) === c && ge.add(a)
-    for (let a of Ce) ge.delete(a)
-    ;(me.clear(), Ce.clear(), $.clear())
-    let o = n === 'outer' ? e.parentElement : e
-    ;(dn(o, s), dn(r, i), gn(o, r, n === 'outer' ? e : null, e.nextSibling), Ke.remove())
+  xt = new WeakMap()
+var y,
+  Mt = (e, t) => {
+    for (let n = e.parentElement; n; n = n.parentElement) {
+      if (n === t) return !1
+      if (xt.get(n)) return !0
+    }
+    return !1
   },
-  gn = (e, t, n = null, r = null) => {
+  Ne = U('ignore-morph'),
+  Jn = `[${Ne}]`,
+  Kn = (e, t, n = 'outer', r = !1) => {
+    if (
+      (!r && ((xt.get(e) && n === 'inner') || Mt(e))) ||
+      (re(e) && re(t) && e.hasAttribute(Ne) && t.hasAttribute(Ne)) ||
+      (!r && e.parentElement?.closest(Jn))
+    )
+      return
+    let s = d.createElement('div')
+    s.append(t)
+    let i = y
+    ;((y = {
+      idMap: new Map(),
+      idElements: new Map(),
+      persistentIds: new Set(),
+      pantry: d.createElement('div'),
+      ownContentRoot: r ? e : void 0,
+    }),
+      (y.pantry.hidden = !0),
+      d.body.insertAdjacentElement('afterend', y.pantry))
+    try {
+      let o = new Set(),
+        a = [...e.querySelectorAll('[id]')].filter((u) => !Mt(u, y.ownContentRoot))
+      for (let u of a) {
+        let p = z(u)
+        y.idElements.has(p) ? o.add(p) : p && y.idElements.set(p, u)
+      }
+      let l = e instanceof Element ? z(e) : ''
+      l && (y.idElements.has(l) ? o.add(l) : y.idElements.set(l, e))
+      let c = [...s.querySelectorAll('[id]')].filter((u) => !Mt(u))
+      for (let u of c) {
+        let p = z(u)
+        y.persistentIds.has(p)
+          ? o.add(p)
+          : y.idElements.get(p)?.tagName === u.tagName && y.persistentIds.add(p)
+      }
+      for (let u of o) y.persistentIds.delete(u)
+      let f = n === 'outer' ? e.parentElement : e
+      ;(yn(f, a), yn(s, c), vn(f, s, n === 'outer' ? e : null, e.nextSibling))
+    } finally {
+      ;(y.pantry.remove(), (y = i))
+    }
+  },
+  vn = (e, t, n = null, r = null) => {
     ;(e instanceof HTMLTemplateElement &&
       t instanceof HTMLTemplateElement &&
       ((e = e.content), (t = t.content)),
       (n ??= e.firstChild))
     for (let s of t.childNodes) {
       if (n && n !== r) {
-        let i = Bn(s, n, r)
-        if (i) {
-          if (i !== n) {
-            let o = n
-            for (; o && o !== i;) {
-              let a = o
-              ;((o = o.nextSibling), pn(a))
+        let o = zn(s, n, r)
+        if (o) {
+          if (o !== n) {
+            let a = n
+            for (; a && a !== o;) {
+              let l = a
+              ;((a = a.nextSibling), hn(l))
             }
           }
-          ;(Et(i, s), (n = i.nextSibling))
+          ;(wt(o, s), (n = o.nextSibling))
           continue
         }
       }
-      if (s instanceof Element && ge.has(s.id)) {
-        let i = p.getElementById(s.id),
-          o = i
-        for (; (o = o.parentNode);) {
-          let a = $.get(o)
-          a && (a.delete(s.id), a.size || $.delete(o))
+      let i = s instanceof Element ? z(s) : ''
+      if (y.persistentIds.has(i)) {
+        let o = y.idElements.get(i),
+          a = o
+        for (; (a = a.parentNode);) {
+          let l = y.idMap.get(a)
+          l && (l.delete(i), l.size || y.idMap.delete(a))
         }
-        ;(hn(e, i, n), Et(i, s), (n = i.nextSibling))
+        ;(En(e, o, n), wt(o, s), (n = o.nextSibling))
         continue
       }
-      if ($.has(s)) {
-        let i = s.namespaceURI,
-          o = s.tagName,
-          a = i && i !== 'http://www.w3.org/1999/xhtml' ? p.createElementNS(i, o) : p.createElement(o)
-        ;(e.insertBefore(a, n), Et(a, s), (n = a.nextSibling))
+      if (y.idMap.has(s)) {
+        let o = s.namespaceURI,
+          a = s.tagName,
+          l = o && o !== 'http://www.w3.org/1999/xhtml' ? d.createElementNS(o, a) : d.createElement(a)
+        ;(e.insertBefore(l, n), wt(l, s), (n = l.nextSibling))
       } else {
-        let i = p.importNode(s, !0)
-        ;(e.insertBefore(i, n), (n = i.nextSibling))
+        let o = d.importNode(s, !0)
+        ;(e.insertBefore(o, n), (n = o.nextSibling))
       }
     }
     for (; n && n !== r;) {
       let s = n
-      ;((n = n.nextSibling), pn(s))
+      ;((n = n.nextSibling), hn(s))
     }
   },
-  Bn = (e, t, n) => {
+  zn = (e, t, n) => {
     let r = null,
       s = e.nextSibling,
       i = 0,
       o = 0,
-      a = $.get(e)?.size || 0,
-      c = t
-    for (; c && c !== n;) {
-      if (un(c, e)) {
-        let l = !1,
-          f = $.get(c),
-          u = $.get(e)
+      a = y.idMap.get(e)?.size || 0,
+      l = t
+    for (; l && l !== n;) {
+      if (gn(l, e)) {
+        let c = !1,
+          f = y.idMap.get(l),
+          u = y.idMap.get(e)
         if (u && f) {
-          for (let g of f)
-            if (u.has(g)) {
-              l = !0
+          for (let p of f)
+            if (u.has(p)) {
+              c = !0
               break
             }
         }
-        if (l) return c
-        if (!r && !$.has(c)) {
-          if (!a) return c
-          r = c
+        if (c) return l
+        if (!r && !y.idMap.has(l)) {
+          if (!a) return l
+          r = l
         }
       }
-      if (((o += $.get(c)?.size || 0), o > a)) break
-      ;(r === null && s && un(c, s) && (i++, (s = s.nextSibling), i >= 2 && (r = void 0)),
-        (c = c.nextSibling))
+      if (((o += y.idMap.get(l)?.size || 0), o > a)) break
+      ;(r === null && s && gn(l, s) && (i++, (s = s.nextSibling), i >= 2 && (r = void 0)),
+        (l = l.nextSibling))
     }
     return r || null
   },
-  un = (e, t) => e.nodeType === t.nodeType && e.tagName === t.tagName && (!e.id || e.id === t.id),
-  pn = (e) => {
-    $.has(e) ? hn(Ke, e, null) : e.parentNode?.removeChild(e)
+  gn = (e, t) =>
+    e.nodeType === t.nodeType && e.tagName === t.tagName && (e.nodeType !== 1 || !z(e) || z(e) === z(t)),
+  hn = (e) => {
+    e !== y.pantry && (y.idMap.has(e) ? En(y.pantry, e, null) : e.parentNode?.removeChild(e))
   },
-  hn = (e, t, n) => {
+  En = (e, t, n) => {
     if ('moveBefore' in e) {
-      e.moveBefore(t, n)
-      return
+      let r = e
+      try {
+        r.moveBefore(t, n)
+        return
+      } catch {}
     }
     e.insertBefore(t, n)
   },
-  Un = z('preserve-attr'),
-  Et = (e, t) => {
+  Qn = U('preserve-attr'),
+  wt = (e, t) => {
     let n = t.nodeType
     if (n === 1) {
       let r = e,
         s = t,
-        i = r.hasAttribute('data-scope-children')
+        i = r === y.ownContentRoot ? !1 : xt.get(r)
+      if (i === !0) return e
+      let o = r.hasAttribute('data-scope-children'),
+        a = r.hasAttribute('data-rocket-host')
       if (r.hasAttribute(Ne) && s.hasAttribute(Ne)) return e
-      let o = (t.getAttribute(Un) ?? '').split(' '),
-        a = (l, f, u) => {
-          let g = f.hasAttribute(u)
-          return l.hasAttribute(u) !== g && !o.includes(u) ? ((l[u] = g), !0) : !1
+      let l = (t.getAttribute(Qn) ?? '').split(' '),
+        c = (u, p, g) => {
+          let E = p.hasAttribute(g)
+          return u.hasAttribute(g) !== E && !l.includes(g) ? ((u[g] = E), !0) : !1
         },
-        c = !1
-      if (r instanceof J && s instanceof J && s.type !== 'file') {
-        let l = s.getAttribute('value')
-        ;(r.getAttribute('value') !== l && !o.includes('value') && ((r.value = l ?? ''), (c = !0)),
-          (c = a(r, s, 'checked') || c),
-          a(r, s, 'disabled'))
+        f = !1
+      if (r instanceof K && s instanceof K && s.type !== 'file') {
+        let u = s.getAttribute('value')
+        ;(r.getAttribute('value') !== u && !l.includes('value') && ((r.value = u ?? ''), (f = !0)),
+          (f = c(r, s, 'checked') || f),
+          c(r, s, 'disabled'))
       } else if (r instanceof HTMLTextAreaElement && s instanceof HTMLTextAreaElement) {
-        let l = s.value
-        r.defaultValue !== l && ((r.value = l), (c = !0))
+        let u = s.value
+        r.defaultValue !== u && ((r.value = u), (f = !0))
       } else
-        r instanceof HTMLOptionElement && s instanceof HTMLOptionElement && (c = a(r, s, 'selected') || c)
-      for (let { name: l, value: f } of s.attributes)
-        r.getAttribute(l) !== f && !o.includes(l) && r.setAttribute(l, f)
-      for (let { name: l } of Array.from(r.attributes))
-        !s.hasAttribute(l) && !o.includes(l) && r.removeAttribute(l)
-      ;(c &&
-        (r instanceof HTMLOptionElement ? r.closest('select') : r)?.dispatchEvent(
-          new Event(be, { bubbles: !0 })
-        ),
-        i && !r.hasAttribute('data-scope-children') && r.setAttribute('data-scope-children', ''),
-        r instanceof HTMLTemplateElement && s instanceof HTMLTemplateElement
-          ? (r.innerHTML = rt(s.innerHTML))
-          : r.isEqualNode(s) || gn(r, s),
-        i && r.dispatchEvent(new CustomEvent(et, { bubbles: !1 })))
+        r instanceof HTMLOptionElement && s instanceof HTMLOptionElement && (f = c(r, s, 'selected') || f)
+      for (let { name: u, value: p } of s.attributes)
+        r.getAttribute(u) !== p && !l.includes(u) && r.setAttribute(u, p)
+      for (let { name: u } of Array.from(r.attributes))
+        !s.hasAttribute(u) && !l.includes(u) && r.removeAttribute(u)
+      if (
+        (f &&
+          (r instanceof HTMLOptionElement ? r.closest('select') : r)?.dispatchEvent(
+            new Event(Me, { bubbles: !0 })
+          ),
+        o && !r.hasAttribute('data-scope-children') && r.setAttribute('data-scope-children', ''),
+        a && !r.hasAttribute('data-rocket-host') && r.setAttribute('data-rocket-host', ''),
+        i === 'children')
+      )
+        return e
+      ;(r instanceof HTMLTemplateElement && s instanceof HTMLTemplateElement
+        ? (r.innerHTML = rt(s.innerHTML))
+        : r.isEqualNode(s) || vn(r, s),
+        o && r.dispatchEvent(new CustomEvent(et, { bubbles: !1 })))
     }
     return ((n === 8 || n === 3) && e.nodeValue !== t.nodeValue && (e.nodeValue = t.nodeValue), e)
   },
-  dn = (e, t) => {
-    for (let n of t)
-      if (ge.has(n.id)) {
-        let r = n
-        for (; r && r !== e;) {
-          let s = $.get(r)
-          ;(s || ((s = new Set()), $.set(r, s)), s.add(n.id), (r = r.parentElement))
+  yn = (e, t) => {
+    for (let n of t) {
+      let r = z(n)
+      if (y.persistentIds.has(r)) {
+        let s = n
+        for (; s && s !== e;) {
+          let i = y.idMap.get(s)
+          ;(i || ((i = new Set()), y.idMap.set(s, i)), i.add(r), (s = s.parentElement))
         }
       }
+    }
   }
-xe({
+Ce({
   name: 'datastar-patch-signals',
   apply({ error: e }, { signals: t, onlyIfMissing: n }) {
     if (typeof t != 'string') throw e('PatchSignalsExpectedSignals')
-    let r = Be(n)
-    I(pe(t), { ifMissing: r })
+    let r = He(n)
+    V(he(t), { ifMissing: r })
   },
 })
 export {
-  V as action,
-  Jt as actions,
-  m as attribute,
-  O as beginBatch,
-  je as computed,
-  T as effect,
-  P as endBatch,
-  G as filtered,
-  oe as getPath,
-  I as mergePatch,
-  S as mergePaths,
-  ie as root,
-  Te as signal,
-  F as startPeeking,
+  $ as action,
+  Xt as actions,
+  h as attribute,
+  L as beginBatch,
+  Ue as computed,
+  A as effect,
+  N as endBatch,
+  W as filtered,
+  pe as getPath,
+  V as mergePatch,
+  M as mergePaths,
+  ue as root,
+  xe as signal,
+  P as startPeeking,
   _ as stopPeeking,
-  xe as watcher,
+  Ce as watcher,
 }
 //# sourceMappingURL=datastar.js.map
