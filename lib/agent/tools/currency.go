@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -30,7 +31,7 @@ var ConvertCurrency = register(Tool{
 		},
 		"required": []string{"amount", "from", "to"},
 	},
-	Call: func(arguments string) (string, error) {
+	Call: func(ctx context.Context, arguments string) (string, error) {
 		var args struct {
 			Amount float64 `json:"amount"`
 			From   string  `json:"from"`
@@ -52,7 +53,7 @@ var ConvertCurrency = register(Tool{
 			Date  string             `json:"date"`
 			Rates map[string]float64 `json:"rates"`
 		}
-		if err := getJSON(u, &result); err != nil {
+		if err := getJSON(ctx, u, &result); err != nil {
 			return "", fmt.Errorf("convert %s to %s: %w", from, to, err)
 		}
 		converted, ok := result.Rates[to]

@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 
@@ -23,7 +24,7 @@ var SkillTool = register(Tool{
 		},
 		"required": []string{"name"},
 	},
-	Call: func(arguments string) (string, error) {
+	Call: func(_ context.Context, arguments string) (string, error) {
 		var args struct {
 			Name string `json:"name"`
 		}

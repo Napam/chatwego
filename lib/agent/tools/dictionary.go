@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -22,7 +23,7 @@ var DefineWord = register(Tool{
 		},
 		"required": []string{"word"},
 	},
-	Call: func(arguments string) (string, error) {
+	Call: func(ctx context.Context, arguments string) (string, error) {
 		var args struct {
 			Word string `json:"word"`
 		}
@@ -39,7 +40,7 @@ var DefineWord = register(Tool{
 				} `json:"definitions"`
 			} `json:"meanings"`
 		}
-		if err := getJSON(u, &results); err != nil {
+		if err := getJSON(ctx, u, &results); err != nil {
 			return "", fmt.Errorf("define %q: %w", args.Word, err)
 		}
 		if len(results) == 0 || len(results[0].Meanings) == 0 {

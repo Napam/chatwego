@@ -117,6 +117,25 @@ func openSQLite(path string) (*sql.DB, error) {
 	return dbConn, nil
 }
 
+// datastarRequestHeader marks a request sent by the Datastar client. Browsers
+// do not let cross-origin forms set custom headers, and a cross-origin fetch
+// that sets one triggers a CORS preflight, so requiring the header on
+// mutations blocks cross-site requests without adding auth.
+const datastarRequestHeader = "Datastar-Request"
+
+// requireDatastarMutations rejects every non-GET request that did not come from
+// Datastar. The app has no auth, so this is the line that keeps a page on
+// another origin from deleting or renaming chats through the browser.
+func requireDatastarMutations(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Header.Get(datastarRequestHeader) != "true" {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func SetupRouter(logger *slog.Logger, dbConn *sql.DB, chatAgent *agent.Agent) *chi.Mux {
 	router := chi.NewRouter()
 
@@ -137,6 +156,7 @@ func SetupRouter(logger *slog.Logger, dbConn *sql.DB, chatAgent *agent.Agent) *c
 		})
 	})
 	router.Use(middleware.Recoverer)
+	router.Use(requireDatastarMutations)
 
 	dbQueries := sqlc.New(dbConn)
 
@@ -148,6 +168,12 @@ func SetupRouter(logger *slog.Logger, dbConn *sql.DB, chatAgent *agent.Agent) *c
 
 	router.Get("/", h.Index)
 	router.Get("/chats/{sessionID}", h.GetChat)
+	router.Get("/chats/{sessionID}/row", h.ShowSessionRow)
+	router.Get("/chats/{sessionID}/edit", h.EditSessionRow)
+	router.Get("/chats/{sessionID}/confirm-delete", h.ConfirmDeleteSession)
+	router.Post("/chats/{sessionID}/rename", h.RenameSession)
+	router.Post("/chats/{sessionID}/title", h.TitleSession)
+	router.Post("/chats/{sessionID}/delete", h.DeleteSession)
 	router.Post("/send-prompt", h.SendPrompt)
 	router.Get("/admin", h.Admin)
 

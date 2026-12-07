@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Napam/chatwego/db/generated/sqlc"
@@ -206,25 +207,25 @@ func nullableString(s string) sql.NullString {
 	return sql.NullString{String: s, Valid: s != ""}
 }
 
-// writeNewSessionPartials pushes the sidebar, the sessionId signal, and the
-// URL replace, all of which apply only when a session is first created.
+// writeNewSessionPartials inserts the new sidebar row, the sessionId signal,
+// and the URL replace, all of which apply only when a session is first created.
 func (h *Handlers) writeNewSessionPartials(
 	ctx context.Context,
 	sse *ds.SSE,
 	sessionID string,
 ) error {
-	chatSessions, err := h.queries.ListChatSessions(ctx)
+	session, err := h.queries.GetSessionById(ctx, sessionID)
 	if err != nil {
-		return fmt.Errorf("list sessions: %w", err)
+		return fmt.Errorf("get new session: %w", err)
 	}
-	// Outer mode morphs the whole <ol> in place by id. Inner mode would nest
-	// the patched <ol> inside the existing one, duplicating the id.
+	// Insert only the new row after "+ New". Morphing the whole list would
+	// reset every row, discarding a rename draft open on another chat.
 	if err := sse.PatchElementTempl(
-		pages.SessionList(sessionID, chatSessions),
-		ds.WithModeOuter(),
-		ds.WithSelectorID(pages.SessionListID),
+		pages.SessionRow(sessionID, session, pages.SessionRowNormal, "", ""),
+		ds.WithModeAfter(),
+		ds.WithSelectorID(pages.NewSessionRowID),
 	); err != nil {
-		return fmt.Errorf("write sidebar partial: %w", err)
+		return fmt.Errorf("write new session row: %w", err)
 	}
 	if err := sse.MarshalAndPatchSignals(map[string]any{"sessionId": sessionID}); err != nil {
 		return fmt.Errorf("write session-id signal: %w", err)
@@ -252,12 +253,24 @@ func (h *Handlers) streamAssistantReply(
 	// consistent instead of merging every round into one bubble live but
 	// splitting them on reload.
 	var botBubbleID, reasoningID, toolCallsID string
+	// started holds the current round's calls and their state, so a cancelled
+	// stream or handler error can settle entries that never got a done patch.
+	started := map[string]pages.ToolCallEntry{}
 
-	return h.agent.StreamReply(ctx, history, agent.ReplyHandlers{
+	patchToolStatus := func(entry pages.ToolCallEntry) error {
+		return sse.PatchElementTempl(
+			pages.ToolCallStatusView(entry),
+			ds.WithModeOuter(),
+			ds.WithSelectorID(pages.ToolCallStateID(entry.DOMID)),
+		)
+	}
+
+	rounds, err := h.agent.StreamReply(ctx, history, agent.ReplyHandlers{
 		OnRoundStart: func() error {
 			botBubbleID = "bot-" + uuid.New().String()
 			reasoningID = "think-" + uuid.New().String()
 			toolCallsID = "tools-" + uuid.New().String()
+			started = map[string]pages.ToolCallEntry{}
 			return sse.PatchElementTempl(
 				pages.ChatContainer(pages.MessageBubble{
 					ChatType:    pages.ChatTypeAnswer,
@@ -275,14 +288,78 @@ func (h *Handlers) streamAssistantReply(
 		OnReasoningDelta: func(delta string) error {
 			return ds.PatchTextAppend(sse, reasoningID, delta)
 		},
-		OnToolCalls: func(calls []agent.ToolCallRecord) error {
-			return sse.PatchElementTempl(
-				pages.ToolCallEntries(calls),
+		OnToolCallStart: func(call agent.StoredToolCall) error {
+			entry := pages.ToolCallEntry{
+				Call:   call,
+				DOMID:  newToolDOMID(),
+				Status: pages.ToolCallRunning,
+			}
+			if err := sse.PatchElementTempl(
+				pages.ToolCallEntryView(entry),
 				ds.WithModeAppend(),
 				ds.WithSelectorID(toolCallsID),
+			); err != nil {
+				return err
+			}
+			started[call.ID] = entry
+			return nil
+		},
+		OnToolCallDone: func(
+			call agent.ToolCallRecord,
+			elapsed time.Duration,
+			callErr error,
+		) error {
+			// Reuse the DOM id from the start patch. The model call id keys
+			// the lookup within this round and stays out of the DOM.
+			entry, ok := started[call.ID]
+			if !ok {
+				entry.DOMID = newToolDOMID()
+			}
+			entry.Call = call.StoredToolCall
+			entry.Status = pages.ToolCallDone
+			entry.Elapsed = elapsed
+			entry.Result = call.Result
+			if callErr != nil {
+				entry.Status = pages.ToolCallFailed
+			}
+			started[call.ID] = entry
+			if err := patchToolStatus(entry); err != nil {
+				return err
+			}
+			return sse.PatchElementTempl(
+				pages.ToolCallResultView(entry),
+				ds.WithModeOuter(),
+				ds.WithSelectorID(pages.ToolCallResultID(entry.DOMID)),
 			)
 		},
 	})
+	// A cancelled stream or handler error leaves running entries without a
+	// done patch. Settle them before returning so no entry stays running.
+	if err != nil {
+		for _, entry := range started {
+			if entry.Status != pages.ToolCallRunning {
+				continue
+			}
+			entry.Status = pages.ToolCallStopped
+			if patchErr := patchToolStatus(entry); patchErr != nil {
+				h.logger.Debug(
+					"Failed to settle stopped tool call",
+					slog.String("session_id", sessionID),
+					slog.String("tool_call_id", entry.Call.ID),
+					slog.Any("error", patchErr),
+				)
+			}
+		}
+	}
+
+	return rounds, err
+}
+
+// newToolDOMID gives each live tool view a selector-safe id. Provider call
+// ids can repeat across rounds or contain selector punctuation, so they stay
+// in the model history and persisted payload only.
+func newToolDOMID() string {
+	return "tool-" + uuid.NewString()
 }
 
 func truncateTitle(s string) string {

@@ -20,6 +20,7 @@ type SSE = ds.ServerSentEventGenerator
 var (
 	WithSelectorID = ds.WithSelectorID
 	WithModeAppend = ds.WithModeAppend
+	WithModeAfter  = ds.WithModeAfter
 	WithModeOuter  = ds.WithModeOuter
 )
 

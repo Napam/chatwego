@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -22,7 +23,7 @@ var Weather = register(Tool{
 		},
 		"required": []string{"location"},
 	},
-	Call: func(arguments string) (string, error) {
+	Call: func(ctx context.Context, arguments string) (string, error) {
 		var args struct {
 			Location string `json:"location"`
 		}
@@ -30,11 +31,11 @@ var Weather = register(Tool{
 			return "", fmt.Errorf("parse arguments: %w", err)
 		}
 
-		lat, lon, name, err := geocode(args.Location)
+		lat, lon, name, err := geocode(ctx, args.Location)
 		if err != nil {
 			return "", fmt.Errorf("look up location %q: %w", args.Location, err)
 		}
-		weather, err := currentWeather(lat, lon)
+		weather, err := currentWeather(ctx, lat, lon)
 		if err != nil {
 			return "", fmt.Errorf("fetch weather for %q: %w", name, err)
 		}
@@ -50,7 +51,7 @@ var Weather = register(Tool{
 // geocode resolves a free-text location to coordinates via Open-Meteo's
 // (free, keyless) geocoding API, since the forecast API itself only takes
 // latitude/longitude.
-func geocode(location string) (lat, lon float64, name string, err error) {
+func geocode(ctx context.Context, location string) (lat, lon float64, name string, err error) {
 	u := "https://geocoding-api.open-meteo.com/v1/search?count=1&name=" + url.QueryEscape(location)
 	var result struct {
 		Results []struct {
@@ -60,7 +61,7 @@ func geocode(location string) (lat, lon float64, name string, err error) {
 			Country   string  `json:"country"`
 		} `json:"results"`
 	}
-	if err := getJSON(u, &result); err != nil {
+	if err := getJSON(ctx, u, &result); err != nil {
 		return 0, 0, "", err
 	}
 	if len(result.Results) == 0 {
@@ -75,7 +76,7 @@ type weatherReading struct {
 	windSpeed   float64
 }
 
-func currentWeather(lat, lon float64) (weatherReading, error) {
+func currentWeather(ctx context.Context, lat, lon float64) (weatherReading, error) {
 	u := fmt.Sprintf(
 		"https://api.open-meteo.com/v1/forecast?latitude=%f&longitude=%f&current_weather=true",
 		lat, lon,
@@ -86,7 +87,7 @@ func currentWeather(lat, lon float64) (weatherReading, error) {
 			WindSpeed   float64 `json:"windspeed"`
 		} `json:"current_weather"`
 	}
-	if err := getJSON(u, &result); err != nil {
+	if err := getJSON(ctx, u, &result); err != nil {
 		return weatherReading{}, err
 	}
 	return weatherReading{

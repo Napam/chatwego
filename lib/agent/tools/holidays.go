@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -26,7 +27,7 @@ var PublicHolidays = register(Tool{
 		},
 		"required": []string{"country_code", "year"},
 	},
-	Call: func(arguments string) (string, error) {
+	Call: func(ctx context.Context, arguments string) (string, error) {
 		var args struct {
 			CountryCode string `json:"country_code"`
 			Year        int    `json:"year"`
@@ -42,7 +43,7 @@ var PublicHolidays = register(Tool{
 			LocalName string `json:"localName"`
 			Name      string `json:"name"`
 		}
-		if err := getJSON(u, &results); err != nil {
+		if err := getJSON(ctx, u, &results); err != nil {
 			return "", fmt.Errorf("fetch holidays for %s %d: %w", code, args.Year, err)
 		}
 		if len(results) == 0 {

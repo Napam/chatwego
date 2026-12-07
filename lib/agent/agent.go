@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"text/template"
+	"time"
 
 	"github.com/Napam/chatwego/db/generated/sqlc"
 	"github.com/Napam/chatwego/lib/agent/skills"
@@ -64,13 +65,155 @@ var toolParams = func() []openai.ChatCompletionToolUnionParam {
 	return params
 }()
 
-// callTool runs a tool by name; result fed back to the model.
-func callTool(name, arguments string) (string, error) {
-	t, ok := tools.Find(name)
+// callTool runs a tool by name; result fed back to the model. ctx is the
+// reply's context, so cancelling the reply stops in-flight tool work.
+func callTool(ctx context.Context, tc StoredToolCall) (string, error) {
+	t, ok := tools.Find(tc.Name)
 	if !ok {
-		return "", fmt.Errorf("unknown tool: %q", name)
+		return "", fmt.Errorf("unknown tool: %q", tc.Name)
 	}
-	return t.Call(arguments)
+	return t.Call(ctx, tc.Arguments)
+}
+
+// maxParallelToolCalls bounds how many tool calls run at once in a round.
+// Extra calls queue, so a model returning many calls can't spawn unbounded
+// goroutines or hammer upstream APIs all at once.
+const maxParallelToolCalls = 4
+
+// toolRunner runs one tool call. callTool is the production runner; tests
+// substitute a fake so they never touch the network.
+type toolRunner func(ctx context.Context, tc StoredToolCall) (string, error)
+
+// toolOutcome is one worker's result, tagged with the call's index so results
+// can go back into the model's order no matter which call finished first.
+type toolOutcome struct {
+	index   int
+	record  ToolCallRecord
+	err     error
+	elapsed time.Duration
+}
+
+// executeToolCalls runs calls concurrently, at most maxParallelToolCalls at a
+// time, and returns their records in the model's original order. Workers only
+// run tools and report into a buffered channel; this coordinator is the only
+// goroutine invoking handlers, because the reply writers are not
+// concurrency-safe.
+//
+// A tool error is not fatal: its record reads "error: ...", the error is
+// passed to OnToolCallDone, and the other calls still finish. A handler error
+// aborts. When ctx is cancelled, queued calls are dropped, running calls are
+// awaited, and the ctx error is returned with no records, since a partial
+// result set can't be replayed as a valid tool round.
+func executeToolCalls(
+	ctx context.Context,
+	calls []StoredToolCall,
+	run toolRunner,
+	h ReplyHandlers,
+) ([]ToolCallRecord, error) {
+	records := make([]ToolCallRecord, len(calls))
+	outcomes := make(chan toolOutcome, len(calls))
+	sem := make(chan struct{}, maxParallelToolCalls)
+	// A handler error means no more progress can be delivered, so cancel the
+	// child context instead of waiting on in-flight tool calls (often HTTP)
+	// whose results can no longer be sent anywhere.
+	toolCtx, cancelTools := context.WithCancel(ctx)
+	defer cancelTools()
+
+	var abortErr error
+	var completed int
+	// recordsComplete is true when only a progress write failed: every call
+	// already produced a result, so the records are safe to persist.
+	recordsComplete := false
+	// finish records one worker's result and forwards it to OnToolCallDone.
+	// Only the coordinator calls handlers, so the reply writers stay serial.
+	finish := func(outcome toolOutcome) {
+		record := outcome.record
+		if outcome.err != nil {
+			record.Result = fmt.Sprintf("error: %s", outcome.err)
+		}
+		records[outcome.index] = record
+		completed++
+		if abortErr != nil || h.OnToolCallDone == nil {
+			return
+		}
+		if err := h.OnToolCallDone(record, outcome.elapsed, outcome.err); err != nil {
+			recordsComplete = completed == len(calls)
+			abortErr = fmt.Errorf("write tool call done: %w", err)
+			cancelTools()
+		}
+	}
+
+	launched, running := 0, 0
+coordinator:
+	for {
+		canLaunch := launched < len(calls) && abortErr == nil && ctx.Err() == nil
+		switch {
+		case running > 0 && canLaunch:
+			// Wait for either a free slot or a finished call, so Done goes out
+			// as soon as a call ends instead of after the last one launches.
+			// A worker reports before releasing its slot, so a free slot
+			// always has a matching outcome queued.
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				continue
+			case outcome := <-outcomes:
+				running--
+				finish(outcome)
+				continue
+			}
+		case running > 0:
+			outcome := <-outcomes
+			running--
+			finish(outcome)
+			continue
+		case canLaunch:
+			// No worker in flight, so the slot is free.
+			sem <- struct{}{}
+		default:
+			break coordinator
+		}
+
+		// A slot is held: launch the next call.
+		index := launched
+		launched++
+		call := calls[index]
+		if ctx.Err() != nil {
+			<-sem
+			continue
+		}
+		if h.OnToolCallStart != nil {
+			if err := h.OnToolCallStart(call); err != nil {
+				<-sem
+				abortErr = fmt.Errorf("write tool call start: %w", err)
+				cancelTools()
+				continue
+			}
+		}
+		running++
+		go func() {
+			defer func() { <-sem }()
+			start := time.Now()
+			result, err := run(toolCtx, call)
+			outcomes <- toolOutcome{
+				index:   index,
+				record:  ToolCallRecord{StoredToolCall: call, Result: result},
+				err:     err,
+				elapsed: time.Since(start),
+			}
+		}()
+	}
+
+	if abortErr != nil {
+		if recordsComplete {
+			return records, abortErr
+		}
+		return nil, abortErr
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("run tool calls: %w", err)
+	}
+	return records, nil
 }
 
 // StoredToolCall: JSON shape in chat_messages.tool_calls; read back by
@@ -135,9 +278,14 @@ type ReplyHandlers struct {
 	// OnReasoningDelta fires per chunk of reasoning text, if the model
 	// exposes any (e.g. llama.cpp's "reasoning_content").
 	OnReasoningDelta func(delta string) error
-	// OnToolCalls fires once per round that called tools, with all calls and
-	// results. Tools run synchronously, so nothing to stream.
-	OnToolCalls func(calls []ToolCallRecord) error
+	// OnToolCallStart fires when each tool call starts. Calls in a round run
+	// concurrently, so starts follow the model's order but completions can
+	// interleave.
+	OnToolCallStart func(call StoredToolCall) error
+	// OnToolCallDone fires as each call finishes, with its record, how long
+	// the call took, and the tool error (nil on success). The record's Result
+	// already reads "error: ..." when the call failed.
+	OnToolCallDone func(call ToolCallRecord, elapsed time.Duration, err error) error
 }
 
 // StreamReply sends session history to the LLM and streams the reply through
@@ -147,7 +295,8 @@ type ReplyHandlers struct {
 // persist the full exchange, plus an error if the stream failed or a handler
 // errored.
 //
-// Tool calls run locally; results feed back for another round. After
+// Tool calls run locally; independent calls in a round run concurrently and
+// results keep the model's order. Results feed back for another round. After
 // maxToolRounds, tools are dropped and stopCallingToolsNotice is sent,
 // forcing a text answer instead of cutting off mid-tool-call.
 func (a *Agent) StreamReply(
@@ -196,40 +345,45 @@ func (a *Agent) StreamReply(
 				OfString: openai.String(text),
 			},
 		}
-		records := make([]ToolCallRecord, 0, len(toolCalls))
+		stored := make([]StoredToolCall, 0, len(toolCalls))
 		for _, toolCall := range toolCalls {
 			// toolCall.ToParam() round-trips raw JSON, which the accumulator
 			// never populates (it builds fields from deltas), so it marshals
 			// empty. Build the param from accumulated fields instead.
-			stored := StoredToolCall{
+			stored = append(stored, StoredToolCall{
 				ID:        toolCall.ID,
 				Name:      toolCall.Function.Name,
 				Arguments: toolCall.Function.Arguments,
-			}
-			assistantMsg.ToolCalls = append(assistantMsg.ToolCalls, toolCallParam(stored))
-
-			result, callErr := callTool(stored.Name, stored.Arguments)
-			if callErr != nil {
-				result = fmt.Sprintf("error: %s", callErr)
-			}
-			records = append(records, ToolCallRecord{StoredToolCall: stored, Result: result})
+			})
 		}
+
+		// Calls run concurrently, but records come back in the model's order.
+		records, err := executeToolCalls(ctx, stored, callTool, h)
+		if err != nil {
+			// A partial round can't be replayed as a valid tool exchange, so
+			// drop the records unless every call finished and only the final
+			// progress write failed.
+			rounds = append(rounds, Round{
+				Content:   text,
+				Reasoning: reasoning,
+				ToolCalls: records,
+			})
+			return rounds, err
+		}
+
 		// Assistant's tool-call message must precede the tool results.
+		for _, record := range records {
+			assistantMsg.ToolCalls = append(
+				assistantMsg.ToolCalls,
+				toolCallParam(record.StoredToolCall),
+			)
+		}
 		messages = append(
 			messages,
 			openai.ChatCompletionMessageParamUnion{OfAssistant: &assistantMsg},
 		)
 		for _, record := range records {
 			messages = append(messages, openai.ToolMessage(record.Result, record.ID))
-		}
-		if h.OnToolCalls != nil {
-			if err := h.OnToolCalls(records); err != nil {
-				rounds = append(
-					rounds,
-					Round{Content: text, Reasoning: reasoning, ToolCalls: records},
-				)
-				return rounds, fmt.Errorf("write tool calls: %w", err)
-			}
 		}
 		rounds = append(rounds, Round{Content: text, Reasoning: reasoning, ToolCalls: records})
 	}

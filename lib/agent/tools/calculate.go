@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -22,7 +23,7 @@ var Calculate = register(Tool{
 		},
 		"required": []string{"expression"},
 	},
-	Call: func(arguments string) (string, error) {
+	Call: func(_ context.Context, arguments string) (string, error) {
 		var args struct {
 			Expression string `json:"expression"`
 		}

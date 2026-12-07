@@ -16,6 +16,7 @@ const CHAT_MESSAGES_ID = 'chat-messages'
 const STOP_BUTTON_ID = 'stop-button'
 const CHAT_TEXTAREA_ID = 'chat-textarea'
 const CHAT_FORM_ID = 'chat-form'
+const TITLE_REQUEST_ID = 'title-request'
 // window.answering is the stream-liveness flag: set by the composer's submit
 // action before a prompt, cleared by finalizeStream.
 const w = window as unknown as StreamWindow
@@ -202,9 +203,27 @@ function initStreamLifecycle(container: HTMLElement, thoughts: ThoughtsSync) {
   const finalizeStream = () => {
     w.answering = false
     thoughts.finalize()
+    // Aborting the stream stops SSE delivery, so the server's final Stopped
+    // patch for an in-flight tool never arrives. Settle what is still running
+    // locally; a server patch that did land already changed the state.
+    for (const status of container.querySelectorAll<HTMLElement>('[data-tool-state="running"]')) {
+      status.dataset.toolState = 'stopped'
+      status.querySelector('span[aria-hidden="true"]')?.remove()
+      const label = status.lastElementChild
+      if (label) label.textContent = 'Stopped'
+    }
     for (const mm of container.querySelectorAll('markdown-message[source]')) {
       mm.setAttribute('settled', '')
     }
+  }
+  // Ask the server for a generated title once the reply stream has ended.
+  // The server owns the title: this only dispatches the hidden button's
+  // Datastar action. Later requests no-op on the server.
+  let titleRequested = false
+  const requestTitle = () => {
+    if (titleRequested || !location.pathname.startsWith('/chats/')) return
+    titleRequested = true
+    document.getElementById(TITLE_REQUEST_ID)?.click()
   }
   // datastar-fetch fires on document for every Datastar action:
   // 'started' when the request begins, 'finished'/'error' when it ends.
@@ -212,16 +231,18 @@ function initStreamLifecycle(container: HTMLElement, thoughts: ThoughtsSync) {
   document.addEventListener('datastar-fetch', (e) => {
     const detail = (e as CustomEvent).detail
     // Only the composer's fetch drives the chat UI. Datastar fires this for
-    // every action on the page, and another action finishing must not clear
-    // the stop button or settle the live reply.
+    // every action on the page; the title request's own events must not
+    // clear the stop button or finalize the live reply.
     if (detail?.el?.id !== CHAT_FORM_ID) return
     const type = detail.type
     if (type === 'started') {
       w.answering = true
+      titleRequested = false
       showStop(true)
     } else if (type === 'finished' || type === 'error') {
       finalizeStream()
       showStop(false)
+      requestTitle()
     }
   })
   stopButton?.addEventListener('click', () => {

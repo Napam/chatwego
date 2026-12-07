@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 
@@ -21,7 +22,7 @@ var GitHubRepo = register(Tool{
 		},
 		"required": []string{"repo"},
 	},
-	Call: func(arguments string) (string, error) {
+	Call: func(ctx context.Context, arguments string) (string, error) {
 		var args struct {
 			Repo string `json:"repo"`
 		}
@@ -44,6 +45,7 @@ var GitHubRepo = register(Tool{
 			"User-Agent": "chatwego",
 		}
 		if err := getJSONWithHeaders(
+			ctx,
 			"https://api.github.com/repos/"+args.Repo,
 			headers,
 			&result,

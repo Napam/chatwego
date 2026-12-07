@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"time"
 
 	"github.com/openai/openai-go/v3/shared"
@@ -13,7 +14,7 @@ var CurrentTime = register(Tool{
 		"type":       "object",
 		"properties": map[string]any{},
 	},
-	Call: func(arguments string) (string, error) {
+	Call: func(_ context.Context, arguments string) (string, error) {
 		return time.Now().UTC().Format(time.RFC1123), nil
 	},
 })

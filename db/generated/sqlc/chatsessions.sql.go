@@ -80,6 +80,38 @@ func (q *Queries) CreateChatSession(ctx context.Context, arg CreateChatSessionPa
 	return i, err
 }
 
+const deleteChatSession = `-- name: DeleteChatSession :exec
+DELETE FROM chat_sessions
+WHERE
+  id = ?
+`
+
+func (q *Queries) DeleteChatSession(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, deleteChatSession, id)
+	return err
+}
+
+const getFirstUserMessage = `-- name: GetFirstUserMessage :one
+SELECT
+  content
+FROM
+  chat_messages
+WHERE
+  session_id = ?
+  AND type = 'user'
+ORDER BY
+  id ASC
+LIMIT
+  1
+`
+
+func (q *Queries) GetFirstUserMessage(ctx context.Context, sessionID string) (sql.NullString, error) {
+	row := q.db.QueryRowContext(ctx, getFirstUserMessage, sessionID)
+	var content sql.NullString
+	err := row.Scan(&content)
+	return content, err
+}
+
 const getMessagesBySession = `-- name: GetMessagesBySession :many
 SELECT
   id, session_id, type, content, reasoning, tool_calls, tool_call_id, tokens_used, metadata, created_at
@@ -186,4 +218,46 @@ func (q *Queries) ListChatSessions(ctx context.Context) ([]ChatSession, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateChatSessionTitle = `-- name: UpdateChatSessionTitle :execrows
+UPDATE chat_sessions
+SET
+  title = ?1,
+  metadata = ?2,
+  updated_at = CURRENT_TIMESTAMP
+WHERE
+  id = ?3
+  AND COALESCE(title, '') = ?4
+  AND updated_at = ?5
+  AND COALESCE(metadata, '') = ?6
+`
+
+type UpdateChatSessionTitleParams struct {
+	Title        sql.NullString
+	Metadata     sql.NullString
+	ID           string
+	OldTitle     sql.NullString
+	OldUpdatedAt string
+	OldMetadata  sql.NullString
+}
+
+// The compare-and-set covers the visible title, the row revision, and the
+// title provenance stored in metadata (empty = fallback, "user" = renamed,
+// "generated" = model-written). Checking provenance keeps a manual rename
+// that happens to equal the fallback text from being overwritten by an auto
+// title, and keeps an already-generated title from running again.
+func (q *Queries) UpdateChatSessionTitle(ctx context.Context, arg UpdateChatSessionTitleParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateChatSessionTitle,
+		arg.Title,
+		arg.Metadata,
+		arg.ID,
+		arg.OldTitle,
+		arg.OldUpdatedAt,
+		arg.OldMetadata,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

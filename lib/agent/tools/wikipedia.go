@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -21,7 +22,7 @@ var Wikipedia = register(Tool{
 		},
 		"required": []string{"query"},
 	},
-	Call: func(arguments string) (string, error) {
+	Call: func(ctx context.Context, arguments string) (string, error) {
 		var args struct {
 			Query string `json:"query"`
 		}
@@ -29,11 +30,11 @@ var Wikipedia = register(Tool{
 			return "", fmt.Errorf("parse arguments: %w", err)
 		}
 
-		title, err := wikipediaSearch(args.Query)
+		title, err := wikipediaSearch(ctx, args.Query)
 		if err != nil {
 			return "", fmt.Errorf("search wikipedia for %q: %w", args.Query, err)
 		}
-		summary, err := wikipediaSummary(title)
+		summary, err := wikipediaSummary(ctx, title)
 		if err != nil {
 			return "", fmt.Errorf("fetch summary for %q: %w", title, err)
 		}
@@ -51,7 +52,7 @@ var wikipediaHeaders = map[string]string{
 // wikipediaSearch finds the best-matching article title for a free-text
 // query via Wikipedia's search API, since the summary endpoint below needs an
 // exact title.
-func wikipediaSearch(query string) (title string, err error) {
+func wikipediaSearch(ctx context.Context, query string) (title string, err error) {
 	u := "https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=1&srsearch=" +
 		url.QueryEscape(
 			query,
@@ -63,7 +64,7 @@ func wikipediaSearch(query string) (title string, err error) {
 			} `json:"search"`
 		} `json:"query"`
 	}
-	if err := getJSONWithHeaders(u, wikipediaHeaders, &result); err != nil {
+	if err := getJSONWithHeaders(ctx, u, wikipediaHeaders, &result); err != nil {
 		return "", err
 	}
 	if len(result.Query.Search) == 0 {
@@ -72,13 +73,13 @@ func wikipediaSearch(query string) (title string, err error) {
 	return result.Query.Search[0].Title, nil
 }
 
-func wikipediaSummary(title string) (string, error) {
+func wikipediaSummary(ctx context.Context, title string) (string, error) {
 	u := "https://en.wikipedia.org/api/rest_v1/page/summary/" + url.PathEscape(title)
 	var result struct {
 		Title   string `json:"title"`
 		Extract string `json:"extract"`
 	}
-	if err := getJSONWithHeaders(u, wikipediaHeaders, &result); err != nil {
+	if err := getJSONWithHeaders(ctx, u, wikipediaHeaders, &result); err != nil {
 		return "", err
 	}
 	if result.Extract == "" {

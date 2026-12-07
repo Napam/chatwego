@@ -2,6 +2,9 @@ package pages
 
 import (
 	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
 
 	"github.com/Napam/chatwego"
 	"github.com/Napam/chatwego/db/generated/sqlc"
@@ -12,8 +15,10 @@ import (
 
 // storedToolCalls reconstructs an assistant message's tool calls (and their
 // results, from the "tool" rows looked up in results by tool_call_id) for
-// display, from the JSON blob persisted in chat_messages.tool_calls.
-func storedToolCalls(msg sqlc.ChatMessage, results map[string]string) []agent.ToolCallRecord {
+// display, from the JSON blob persisted in chat_messages.tool_calls. The DOM
+// id is derived from the assistant row and the call index, so a provider that
+// reuses a model call id in another round still gets distinct UI targets.
+func storedToolCalls(msg sqlc.ChatMessage, results map[string]string) []ToolCallEntry {
 	if !msg.ToolCalls.Valid {
 		return nil
 	}
@@ -21,20 +26,41 @@ func storedToolCalls(msg sqlc.ChatMessage, results map[string]string) []agent.To
 	if err := json.Unmarshal([]byte(msg.ToolCalls.String), &stored); err != nil {
 		return nil
 	}
-	records := make([]agent.ToolCallRecord, len(stored))
+	entries := make([]ToolCallEntry, len(stored))
 	for i, tc := range stored {
-		records[i] = agent.ToolCallRecord{StoredToolCall: tc, Result: results[tc.ID]}
+		result := results[tc.ID]
+		status := ToolCallDone
+		if strings.HasPrefix(result, "error:") {
+			status = ToolCallFailed
+		}
+		entries[i] = ToolCallEntry{
+			Call:   tc,
+			DOMID:  fmt.Sprintf("tool-%d-%d", msg.ID, i),
+			Status: status,
+			Result: result,
+		}
 	}
-	return records
+	return entries
 }
 
 const (
-	ChatMessagesID = "chat-messages"
-	ChatTextareaID = "chat-textarea"
-	SessionListID  = "session-list"
-	StopButtonID   = "stop-button"
-	ChatFormID     = "chat-form"
+	ChatMessagesID     = "chat-messages"
+	ChatTextareaID     = "chat-textarea"
+	SessionListID      = "session-list"
+	StopButtonID       = "stop-button"
+	ChatFormID         = "chat-form"
+	TitleRequestID     = "title-request"
+	NewSessionRowID    = "new-session-row"
+	sessionRowIDPrefix = "session-row-"
+	sessionTitlePrefix = "session-title-"
 )
+
+// SessionRowID is the patch target for one sidebar row. The template and the
+// handlers must agree on it.
+func SessionRowID(sessionID string) string { return sessionRowIDPrefix + sessionID }
+
+// SessionRowTitleID is the patch target for one row's title node.
+func SessionRowTitleID(sessionID string) string { return sessionTitlePrefix + sessionID }
 
 // Signals is the reactive state the root page starts with. sessionId tells
 // the server which session a prompt belongs to; the server patches it when
@@ -102,7 +128,7 @@ templ RootPage(currentSessionID string, chatSessions []sqlc.ChatSession, message
 								<div class="flex items-center gap-3">
 									<a
 										href="/admin"
-										class="text-xs font-normal text-gray-400 hover:underline dark:text-neutral-500"
+										class="rounded-sm text-xs font-normal text-gray-400 transition-colors hover:text-gray-600 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400 dark:text-neutral-500 dark:hover:text-neutral-300"
 									>
 										Admin
 									</a>
@@ -110,14 +136,16 @@ templ RootPage(currentSessionID string, chatSessions []sqlc.ChatSession, message
 									<button
 										type="button"
 										aria-label="Close chat list"
-										class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-gray-500 hover:bg-gray-200 active:bg-gray-300 md:hidden dark:text-neutral-400 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
+										class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-200 active:bg-gray-300 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-400 md:hidden dark:text-neutral-400 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
 										data-sidebar-close
 									>
 										<x-icon svgClass="size-5"></x-icon>
 									</button>
 								</div>
 							</div>
-							<div class="scrollbar-thin scrollbar-gutter-stable scrollbar-thumb-black/25 scrollbar-track-transparent dark:scrollbar-thumb-white/20 min-h-0 flex-1 overflow-y-auto overscroll-contain">
+							<div
+								class="scrollbar-thin scrollbar-gutter-stable scrollbar-thumb-black/25 scrollbar-track-transparent dark:scrollbar-thumb-white/20 min-h-0 flex-1 overflow-y-auto overscroll-contain"
+							>
 								@SessionList(currentSessionID, chatSessions)
 							</div>
 						</div>
@@ -134,12 +162,14 @@ templ RootPage(currentSessionID string, chatSessions []sqlc.ChatSession, message
 							<button
 								type="button"
 								aria-label="Toggle chat list"
-								class="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 active:bg-gray-200 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:active:bg-neutral-700"
+								class="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-gray-600 transition-colors hover:bg-gray-100 active:bg-gray-200 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-400 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:active:bg-neutral-700"
 								data-sidebar-toggle
 							>
 								<menu-icon svgClass="size-5"></menu-icon>
 							</button>
-							<span class="absolute top-1/2 left-1/2 max-w-[60%] -translate-x-1/2 -translate-y-1/2 truncate text-sm font-semibold text-gray-800 dark:text-neutral-200">{ pageTitle }</span>
+							<span class="absolute top-1/2 left-1/2 max-w-[60%] -translate-x-1/2 -translate-y-1/2 truncate text-center text-sm font-semibold text-gray-800 dark:text-neutral-200">
+								<span id="page-title" class="block truncate">{ pageTitle }</span>
+							</span>
 						</div>
 					</header>
 					<div
@@ -150,11 +180,20 @@ templ RootPage(currentSessionID string, chatSessions []sqlc.ChatSession, message
 							@WelcomePlaceholder()
 						}
 						{{
-							// "tool" rows fold into the preceding assistant round's tool-calls display.
-							toolResults := make(map[string]string, len(messages))
+							// "tool" rows fold into the assistant round they follow, keyed
+							// by that row's id so a reused model call id cannot pick up
+							// another round's result.
+							toolResults := make(map[int64]map[string]string, len(messages))
+							var assistantID int64
 							for _, msg := range messages {
-								if msg.Type == "tool" {
-									toolResults[msg.ToolCallID.String] = msg.Content.String
+								switch msg.Type {
+								case "assistant":
+									assistantID = msg.ID
+									toolResults[assistantID] = map[string]string{}
+								case "tool":
+									if assistantID != 0 {
+										toolResults[assistantID][msg.ToolCallID.String] = msg.Content.String
+									}
 								}
 							}
 						}}
@@ -167,7 +206,7 @@ templ RootPage(currentSessionID string, chatSessions []sqlc.ChatSession, message
 										Message:   msg.Content.String,
 										ChatType:  ChatTypeAnswer,
 										Reasoning: msg.Reasoning.String,
-										ToolCalls: storedToolCalls(msg, toolResults),
+										ToolCalls: storedToolCalls(msg, toolResults[msg.ID]),
 									})
 							}
 						}
@@ -189,9 +228,9 @@ templ RootPage(currentSessionID string, chatSessions []sqlc.ChatSession, message
 							<textarea
 								id={ ChatTextareaID }
 								class={ htmlclass.Join(
-								"w-full rounded-xl p-4 pr-12 border border-gray-300",
-								"dark:bg-neutral-800 dark:border-neutral-600",
-								"focus:outline-primary-400 focus:outline-2 focus:outline-solid",
+								"w-full resize-none rounded-xl border border-gray-300 p-4 pr-12",
+								"text-gray-700 placeholder:text-gray-400 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-200 dark:placeholder:text-neutral-500",
+								"focus:border-primary-400 focus:outline-2 focus:outline-primary-400",
 							) }
 								placeholder="Message ChatWeGo..."
 								data-bind="draft"
@@ -203,9 +242,10 @@ templ RootPage(currentSessionID string, chatSessions []sqlc.ChatSession, message
 								title="Stop generating"
 								aria-label="Stop generating"
 								class={ htmlclass.Join(
-								"hidden absolute right-3 bottom-3 size-8 cursor-pointer items-center justify-center rounded-lg",
-								"text-gray-500 hover:bg-gray-100 active:bg-gray-200",
-								"dark:text-neutral-400 dark:hover:bg-neutral-700 dark:active:bg-neutral-600",
+								"hidden absolute right-3 bottom-3 size-8 cursor-pointer items-center justify-center rounded-lg transition-colors",
+								"text-gray-500 hover:bg-gray-100 hover:text-gray-700 active:bg-gray-200",
+								"focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-400",
+								"dark:text-neutral-400 dark:hover:bg-neutral-700 dark:hover:text-neutral-200 dark:active:bg-neutral-600",
 							) }
 								data-on:click="$_controller.abort()"
 							>
@@ -213,36 +253,193 @@ templ RootPage(currentSessionID string, chatSessions []sqlc.ChatSession, message
 							</button>
 						</div>
 					</form>
+					<!-- Clicked by the page script once the reply stream ends. It only
+					     dispatches the request; the server owns the title. -->
+					<button
+						type="button"
+						id={ TitleRequestID }
+						class="hidden"
+						aria-hidden="true"
+						tabindex="-1"
+						data-on:click="@post('/chats/' + $sessionId + '/title', { retry: 'never' })"
+					></button>
 				</main>
 			</div>
 		</body>
 	</html>
 }
 
+// SessionRowState is the single state a sidebar row renders. Each state is a
+// separate server-rendered fragment; the client never picks between them.
+type SessionRowState int
+
+const (
+	SessionRowNormal SessionRowState = iota
+	SessionRowEdit
+	SessionRowConfirmDelete
+)
+
+// SessionList renders the stable sidebar list: the new-chat row plus every
+// session as a normal row. Edit and delete-confirm rows only arrive as
+// single-row patches from the handlers.
 templ SessionList(currentSessionID string, chatSessions []sqlc.ChatSession) {
 	{{
-		sessionsLiClasses := htmlclass.Join(
-			"w-full cursor-pointer truncate rounded-sm text-sm font-normal",
+		rowClasses := htmlclass.Join(
+			"group flex min-h-10 w-full items-center rounded-sm text-sm font-normal transition-colors",
 			"hover:bg-gray-200 dark:hover:bg-neutral-700",
 		)
-		sessionsLinkClasses := "block truncate px-2 py-2"
+		titleClasses := "block min-w-0 flex-1 truncate px-2 py-2"
 	}}
 	<ol class="flex flex-col gap-1 p-2" id={ SessionListID }>
-		<li class={ sessionsLiClasses }>
-			<a class={ sessionsLinkClasses } href="/">+ New</a>
+		<li id={ NewSessionRowID } class={ rowClasses }>
+			<a class={ titleClasses } href="/">+ New</a>
 		</li>
 		for _, sess := range chatSessions {
-			if sess.ID == currentSessionID {
-				<li class={ twmerge.Merge(sessionsLiClasses, "bg-gray-200 font-medium dark:bg-neutral-750") }>
-					<span class={ sessionsLinkClasses }>{ sess.Title.String }</span>
-				</li>
-			} else {
-				<li class={ sessionsLiClasses }>
-					<a class={ sessionsLinkClasses } href={ templ.URL("/chats/" + sess.ID) }>{ sess.Title.String }</a>
-				</li>
-			}
+			@SessionRow(currentSessionID, sess, SessionRowNormal, "", "")
 		}
 	</ol>
+}
+
+// SessionRow renders one sidebar row in exactly one state. draft seeds the
+// edit input's initial text; errMsg is shown under it. The row is the patch
+// target (SessionRowID), so a state change replaces the row instead of
+// toggling hidden duplicates.
+templ SessionRow(currentSessionID string, sess sqlc.ChatSession, state SessionRowState, draft string, errMsg string) {
+	{{
+		rowClasses := htmlclass.Join(
+			"group flex min-h-10 w-full items-center rounded-sm text-sm font-normal transition-colors",
+			"hover:bg-gray-200 dark:hover:bg-neutral-700",
+		)
+		activeRowClasses := twmerge.Merge(rowClasses, "bg-gray-200 font-medium dark:bg-neutral-750")
+		actionClasses := htmlclass.Join(
+			"flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-gray-500 transition-colors",
+			"hover:bg-gray-300/70 active:bg-gray-300 dark:text-neutral-400 dark:hover:bg-neutral-600 dark:active:bg-neutral-600",
+			"focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-400",
+		)
+		// Actions overlay the title instead of reserving a column, so the title
+		// gets the full row width. Coarse pointers and narrow widths keep them
+		// visible because there is no hover.
+		actionRevealClasses := "pointer-events-none opacity-0 transition-opacity motion-reduce:transition-none group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 max-md:pointer-events-auto max-md:opacity-100"
+		actionOverlayClasses := "absolute inset-y-0 right-0 flex items-center gap-0.5 rounded-l-md pl-3 pr-1"
+		renameFormClasses := "flex min-w-0 flex-1 flex-col px-2 py-1"
+		renameInputClasses := htmlclass.Join(
+			"h-8 w-full min-w-0 rounded-md border border-gray-300 bg-white px-2 text-sm",
+			"text-gray-700 placeholder:text-gray-400 transition-colors",
+			"dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-200 dark:placeholder:text-neutral-500",
+			"focus:border-primary-400 focus:outline-2 focus:outline-primary-400",
+		)
+		saveButtonClasses := htmlclass.Join(
+			"flex h-8 shrink-0 cursor-pointer items-center rounded-md px-2 text-xs font-medium transition-colors",
+			"text-primary-700 hover:bg-primary-100 active:bg-primary-200",
+			"dark:text-primary-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600",
+			"focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-400",
+		)
+		subtleButtonClasses := htmlclass.Join(
+			"flex h-7 shrink-0 cursor-pointer items-center rounded-md px-2 text-xs font-medium transition-colors",
+			"text-gray-500 hover:bg-gray-300/70 active:bg-gray-300",
+			"dark:text-neutral-400 dark:hover:bg-neutral-600 dark:active:bg-neutral-600",
+			"focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary-400",
+		)
+		confirmDeleteClasses := htmlclass.Join(
+			"flex h-7 shrink-0 cursor-pointer items-center rounded-md px-2 text-xs font-medium transition-colors",
+			"text-red-600 hover:bg-red-50 active:bg-red-100",
+			"dark:text-red-400 dark:hover:bg-red-950 dark:active:bg-red-900",
+			"focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-red-500",
+		)
+		deleteGroupClasses := "ml-auto flex shrink-0 items-center gap-1 pr-1"
+		deletePromptClasses := "text-xs text-gray-500 dark:text-neutral-400"
+		idJSON, _ := templ.JSONString(sess.ID)
+		rowGet := "@get('/chats/' + " + idJSON + " + '/row')"
+		editGet := "@get('/chats/' + " + idJSON + " + '/edit')"
+		confirmGet := "@get('/chats/' + " + idJSON + " + '/confirm-delete')"
+		renamePost := "@post('/chats/' + " + idJSON + " + '/rename', { contentType: 'form', retry: 'never' })"
+		deletePost := "@post('/chats/' + " + idJSON + " + '/delete', { retry: 'never' })"
+		liClasses := rowClasses
+		actionOverlayBg := "bg-gray-200/95 dark:bg-neutral-700/95"
+		if sess.ID == currentSessionID {
+			liClasses = activeRowClasses
+			actionOverlayBg = "bg-gray-200/95 dark:bg-neutral-750/95"
+		}
+	}}
+	<li id={ SessionRowID(sess.ID) } class={ liClasses }>
+		switch state {
+			case SessionRowEdit:
+				<form
+					class={ renameFormClasses }
+					data-on:submit={ renamePost }
+					data-on:keydown={ "(evt.key === 'Escape' && (evt.preventDefault(), " + rowGet + "))" }
+				>
+					<input type="hidden" name="sessionId" value={ currentSessionID }/>
+					<div class="flex min-w-0 flex-1 items-center gap-1">
+						<input
+							type="text"
+							name="title"
+							aria-label="Chat title"
+							data-rename-input
+							value={ draft }
+							class={ renameInputClasses }
+						/>
+						<button type="submit" class={ saveButtonClasses }>Save</button>
+						<button
+							type="button"
+							aria-label="Cancel rename"
+							class={ actionClasses }
+							data-on:click={ rowGet }
+						>
+							<x-icon svgClass="size-4"></x-icon>
+						</button>
+					</div>
+					if errMsg != "" {
+						<p class="pt-1 text-xs text-red-600 dark:text-red-400" role="alert">{ errMsg }</p>
+					}
+				</form>
+			case SessionRowConfirmDelete:
+				<div class={ deleteGroupClasses }>
+					<span class={ deletePromptClasses }>Delete?</span>
+					<button
+						type="button"
+						data-confirm-delete
+						class={ confirmDeleteClasses }
+						data-on:click={ deletePost }
+					>Delete</button>
+					<button type="button" class={ subtleButtonClasses } data-on:click={ rowGet }>Cancel</button>
+				</div>
+			default:
+				<div class="relative flex min-w-0 flex-1 items-center">
+					@SessionRowTitle(currentSessionID, sess)
+					<div class={ htmlclass.Join(actionOverlayClasses, actionRevealClasses, actionOverlayBg) }>
+						<button
+							type="button"
+							aria-label="Rename chat"
+							class={ actionClasses }
+							data-on:click={ editGet }
+						>
+							<edit-icon svgClass="size-4"></edit-icon>
+						</button>
+						<button
+							type="button"
+							aria-label="Delete chat"
+							class={ actionClasses }
+							data-on:click={ confirmGet }
+						>
+							<trash-icon svgClass="size-4"></trash-icon>
+						</button>
+					</div>
+				</div>
+		}
+	</li>
+}
+
+// SessionRowTitle renders one row's title node: a span when the row is the open
+// session, a link otherwise. It carries SessionRowTitleID so a title update can
+// patch just this node, leaving row state (open edit, delete confirm) intact.
+templ SessionRowTitle(currentSessionID string, sess sqlc.ChatSession) {
+	{{ titleClasses := "block min-w-0 flex-1 truncate px-2 py-2 max-md:pr-20 pointer-coarse:pr-20" }}
+	if sess.ID == currentSessionID {
+		<span id={ SessionRowTitleID(sess.ID) } class={ titleClasses } title={ sess.Title.String }>{ sess.Title.String }</span>
+	} else {
+		<a id={ SessionRowTitleID(sess.ID) } class={ titleClasses } href={ templ.URL("/chats/" + sess.ID) } title={ sess.Title.String }>{ sess.Title.String }</a>
+	}
 }
 
 templ WelcomePlaceholder() {
@@ -271,8 +468,10 @@ templ WelcomePlaceholder() {
 					type="button"
 					class={
 						htmlclass.Join(
-							"cursor-pointer rounded-full border border-gray-200 px-3 py-1.5 text-sm text-gray-600",
-							"hover:bg-gray-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800",
+							"cursor-pointer rounded-full border border-gray-200 px-3 py-1.5 text-sm text-gray-600 transition-colors",
+							"hover:border-gray-300 hover:bg-gray-50 hover:text-gray-800",
+							"focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400",
+							"dark:border-neutral-700 dark:text-neutral-300 dark:hover:border-neutral-600 dark:hover:bg-neutral-800 dark:hover:text-neutral-100",
 						),
 					}
 					data-on:click="$draft = el.textContent.trim(); document.getElementById('chat-textarea')?.focus()"
@@ -292,13 +491,16 @@ const (
 )
 
 const (
-	reasoningSummaryClass = "flex w-fit cursor-pointer list-none items-center gap-1 text-sm text-gray-400 select-none hover:text-gray-600 dark:text-neutral-600 dark:hover:text-neutral-400 [&::-webkit-details-marker]:hidden"
+	reasoningSummaryClass = "flex w-fit cursor-pointer list-none items-center gap-1 rounded-sm py-0.5 pr-1 text-sm text-gray-400 select-none transition-colors hover:bg-gray-100 hover:text-gray-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400 motion-reduce:transition-none dark:text-neutral-600 dark:hover:bg-neutral-800 dark:hover:text-neutral-400 [&::-webkit-details-marker]:hidden"
 	// Tool-call args/results stay plain text (raw blobs, not prose), so the
 	// muted styling lives here; max-h-80 scrolls long traces in-block.
 	toolCallBodyClass = "my-1 max-h-80 overflow-y-auto border-l-2 border-gray-200 pl-3 text-sm whitespace-pre-wrap text-gray-400 dark:border-neutral-700 dark:text-neutral-500"
 	// Wrapper only: border, spacing, and the max-h-80 scroll cap -- the muted
 	// markdown-message inside supplies palette and size.
 	reasoningBodyClass = "my-1 max-h-80 overflow-y-auto border-l-2 border-gray-200 pl-3 dark:border-neutral-700"
+	// Tool summaries are full-width rows so the status column stays aligned
+	// and the whole row is clickable.
+	toolCallSummaryClass = "flex w-full cursor-pointer list-none items-center gap-1.5 rounded-md px-1 py-1 text-sm text-gray-500 select-none transition-colors hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-400 motion-reduce:transition-none dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200 [&::-webkit-details-marker]:hidden"
 )
 
 // ReasoningBlock renders the collapsed-by-default "Thoughts" disclosure --
@@ -316,8 +518,8 @@ templ ReasoningBlock(reasoning string, reasoningID string, open bool) {
 	if reasoningID != "" {
 		<details class="group" data-live-thoughts>
 			<summary class={ reasoningSummaryClass }>
-				<span class="inline-block text-base transition-transform group-open:rotate-90">▸</span>
-				<span data-thinking-label class="animate-pulse">Thinking ...</span>
+				<span class="inline-block text-base transition-transform group-open:rotate-90 motion-reduce:transition-none">▸</span>
+				<span data-thinking-label class="animate-pulse motion-reduce:animate-none">Thinking ...</span>
 				<span data-thoughts-label class="hidden">Thoughts</span>
 			</summary>
 			<div class={ reasoningBodyClass } data-reasoning-body>
@@ -328,7 +530,7 @@ templ ReasoningBlock(reasoning string, reasoningID string, open bool) {
 	} else if reasoning != "" {
 		<details open?={ open } class="group mb-2">
 			<summary class={ reasoningSummaryClass }>
-				<span class="inline-block text-base transition-transform group-open:rotate-90">▸</span>
+				<span class="inline-block text-base transition-transform group-open:rotate-90 motion-reduce:transition-none">▸</span>
 				Thoughts
 			</summary>
 			<div class={ reasoningBodyClass }>
@@ -338,30 +540,155 @@ templ ReasoningBlock(reasoning string, reasoningID string, open bool) {
 	}
 }
 
-// ToolCallEntries renders one subtle disclosure per tool call (arguments +
-// result). Live rounds inject the whole exchange at once -- tools run
-// synchronously, so there's nothing to stream; reloads render statically.
-templ ToolCallEntries(calls []agent.ToolCallRecord) {
-	for _, call := range calls {
-		<details class="group">
-			<summary class={ reasoningSummaryClass }>
-				<span class="inline-block text-base transition-transform group-open:rotate-90">▸</span>
-				{ "Called " + call.Name }
-			</summary>
-			<div class={ toolCallBodyClass }>
-				if call.Arguments != "" && call.Arguments != "{}" {
-					<div>Arguments: { call.Arguments }</div>
-				}
-				<div>Result: { call.Result }</div>
-			</div>
-		</details>
+// ToolCallStatus is one tool call's presentation state.
+type ToolCallStatus int
+
+const (
+	ToolCallRunning ToolCallStatus = iota
+	ToolCallDone
+	ToolCallFailed
+	ToolCallStopped
+)
+
+// ToolCallEntry is the render-time state of one tool-call disclosure. The
+// live stream appends it as running, then patches its status and result nodes
+// as the call settles; reloads render settled entries with no elapsed time.
+type ToolCallEntry struct {
+	Call    agent.StoredToolCall
+	DOMID   string
+	Status  ToolCallStatus
+	Elapsed time.Duration
+	Result  string
+}
+
+const (
+	toolCallStateIDPrefix  = "tool-state-"
+	toolCallResultIDPrefix = "tool-result-"
+)
+
+// ToolCallStateID and ToolCallResultID are the stable patch targets the stream
+// handler addresses. They take the entry's selector-safe DOMID, never the
+// provider's call id. The template and the handler must agree on them.
+func ToolCallStateID(domID string) string  { return toolCallStateIDPrefix + domID }
+func ToolCallResultID(domID string) string { return toolCallResultIDPrefix + domID }
+
+// toolCallElapsed renders a call duration compactly: sub-millisecond calls
+// round down instead of showing "0ms".
+func toolCallElapsed(d time.Duration) string {
+	switch {
+	case d < time.Millisecond:
+		return "<1ms"
+	case d < time.Second:
+		return fmt.Sprintf("%dms", d.Milliseconds())
+	default:
+		return fmt.Sprintf("%.1fs", d.Seconds())
+	}
+}
+
+func (e ToolCallEntry) statusLabel() string {
+	label := "Done"
+	switch e.Status {
+	case ToolCallFailed:
+		label = "Failed"
+	case ToolCallStopped:
+		return "Stopped"
+	case ToolCallRunning:
+		return "Running"
+	}
+	if e.Elapsed <= 0 {
+		return label
+	}
+	return label + " · " + toolCallElapsed(e.Elapsed)
+}
+
+// statusState is the data-tool-state styling hook; settling a call is the
+// server's job, and the attribute only drives the status colors.
+func (e ToolCallEntry) statusState() string {
+	switch e.Status {
+	case ToolCallDone:
+		return "done"
+	case ToolCallFailed:
+		return "failed"
+	case ToolCallStopped:
+		return "stopped"
+	default:
+		return "running"
+	}
+}
+
+func (e ToolCallEntry) resultClass() string {
+	if e.Status == ToolCallFailed {
+		return "text-red-600 dark:text-red-400"
+	}
+	return ""
+}
+
+// ToolCallEntryView renders one tool call. The details wrapper carries the
+// stable id; status and result are separate patch targets so settling a call
+// never touches the user's open/closed choice.
+templ ToolCallEntryView(entry ToolCallEntry) {
+	<details id={ entry.DOMID } class="group">
+		<summary class={ toolCallSummaryClass }>
+			<span class="inline-block text-base transition-transform group-open:rotate-90 motion-reduce:transition-none">▸</span>
+			<span class="min-w-0 flex-1 truncate">Called { entry.Call.Name }</span>
+			@ToolCallStatusView(entry)
+		</summary>
+		<div class={ toolCallBodyClass }>
+			if entry.Call.Arguments != "" && entry.Call.Arguments != "{}" {
+				<div>Arguments: { entry.Call.Arguments }</div>
+			}
+			@ToolCallResultView(entry)
+		</div>
+	</details>
+}
+
+// ToolCallStatusView is both the entry's status line and its live patch target:
+// an outer patch swaps the spinner for the final label in one node. The fixed
+// width keeps the summary from shifting when "Running" becomes "Done · 340ms".
+templ ToolCallStatusView(entry ToolCallEntry) {
+	<span
+		id={ ToolCallStateID(entry.DOMID) }
+		data-tool-state={ entry.statusState() }
+		class={ htmlclass.Join(
+			"flex w-28 shrink-0 items-center justify-end gap-1 text-xs tabular-nums",
+			"text-gray-500 dark:text-neutral-400",
+			"data-[tool-state=done]:text-gray-600 dark:data-[tool-state=done]:text-neutral-300",
+			"data-[tool-state=failed]:text-red-600 dark:data-[tool-state=failed]:text-red-400",
+			"data-[tool-state=stopped]:text-amber-600 dark:data-[tool-state=stopped]:text-amber-400",
+		) }
+	>
+		if entry.Status == ToolCallRunning {
+			<span
+				class="inline-block size-2.5 animate-spin rounded-full border border-current border-t-transparent motion-reduce:animate-none"
+				aria-hidden="true"
+			></span>
+		}
+		<span>{ entry.statusLabel() }</span>
+	</span>
+}
+
+// ToolCallResultView is the entry's result body and its live patch target.
+// Templ escaping keeps tool output inert, so it stays plain text.
+templ ToolCallResultView(entry ToolCallEntry) {
+	<div id={ ToolCallResultID(entry.DOMID) } class={ entry.resultClass() }>
+		if entry.Result != "" {
+			{ entry.Result }
+		}
+	</div>
+}
+
+// ToolCallEntries renders one subtle disclosure per stored call (arguments +
+// result). Reloads use the same entry as the live view, already settled.
+templ ToolCallEntries(calls []ToolCallEntry) {
+	for _, entry := range calls {
+		@ToolCallEntryView(entry)
 	}
 }
 
 // ToolCallsBlock renders a round's tool calls, styled like ReasoningBlock.
-// Live (toolCallsID != ""): placeholder div, injected wholesale via one SSE
-// patch. Static: render calls directly, omitted if none.
-templ ToolCallsBlock(calls []agent.ToolCallRecord, toolCallsID string) {
+// Live (toolCallsID != ""): an empty container the handler appends each call
+// into as it starts. Static: render calls directly, omitted if none.
+templ ToolCallsBlock(calls []ToolCallEntry, toolCallsID string) {
 	if toolCallsID != "" {
 		<div id={ toolCallsID } class="mb-2 flex flex-col gap-1" data-tool-calls></div>
 	} else if len(calls) > 0 {
@@ -381,7 +708,7 @@ type MessageBubble struct {
 	ReasoningID string
 	Reasoning   string
 	ToolCallsID string
-	ToolCalls   []agent.ToolCallRecord
+	ToolCalls   []ToolCallEntry
 }
 
 templ ChatContainer(bubble MessageBubble) {

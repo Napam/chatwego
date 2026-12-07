@@ -13,14 +13,21 @@ import (
 var httpClient = &http.Client{Timeout: 10 * time.Second}
 
 // getJSON fetches rawURL and decodes its JSON body into dest.
-func getJSON(rawURL string, dest any) error {
-	return getJSONWithHeaders(rawURL, nil, dest)
+func getJSON(ctx context.Context, rawURL string, dest any) error {
+	return getJSONWithHeaders(ctx, rawURL, nil, dest)
 }
 
 // getJSONWithHeaders is getJSON with extra request headers, for APIs that
 // require one (e.g. GitHub's API rejects requests with no User-Agent).
-func getJSONWithHeaders(rawURL string, headers map[string]string, dest any) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+// The request inherits ctx, so cancelling the reply cancels the call, and
+// still carries its own timeout so a stalled upstream can't hold it forever.
+func getJSONWithHeaders(
+	ctx context.Context,
+	rawURL string,
+	headers map[string]string,
+	dest any,
+) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)

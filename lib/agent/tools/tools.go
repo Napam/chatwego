@@ -5,19 +5,22 @@
 package tools
 
 import (
+	"context"
+
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/shared"
 )
 
 // Tool is a single function tool: its OpenAI-facing definition
 // (name/description/parameters) plus the Go function that executes it.
-// Call receives the model's raw JSON arguments string (as sent by the API)
-// and returns the result to feed back to the model.
+// Call receives the reply's context, so a cancelled reply stops in-flight
+// work, plus the model's raw JSON arguments string (as sent by the API); it
+// returns the result to feed back to the model.
 type Tool struct {
 	Name        string
 	Description string
 	Parameters  shared.FunctionParameters
-	Call        func(arguments string) (string, error)
+	Call        func(ctx context.Context, arguments string) (string, error)
 }
 
 // Param builds the param used to advertise this tool in a chat completion
