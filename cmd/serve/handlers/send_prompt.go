@@ -55,7 +55,30 @@ func (h *Handlers) SendPrompt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.storeMessage(r.Context(), sessionID, "user", message)
+	// Turns for one session run one at a time: a second prompt must not store
+	// its user row, or load history, until the first turn's rounds are
+	// persisted. The lock spans streaming and the final storeRounds.
+	unlock := h.sessionLocks.lock(sessionID)
+	defer unlock()
+
+	if err := h.storeMessage(r.Context(), sessionID, "user", message); err != nil {
+		h.logger.Error(
+			"Failed to store user message",
+			slog.String("session_id", sessionID),
+			slog.Any("error", err),
+		)
+		if isNewSession {
+			if deleteErr := h.queries.DeleteChatSession(r.Context(), sessionID); deleteErr != nil {
+				h.logger.Debug(
+					"Failed to delete new session after message insert failure",
+					slog.String("session_id", sessionID),
+					slog.Any("error", deleteErr),
+				)
+			}
+		}
+		http.Error(w, "Failed to send message", http.StatusInternalServerError)
+		return
+	}
 
 	sse := ds.NewSSE(w, r)
 
@@ -124,18 +147,15 @@ func (h *Handlers) resolveSession(
 	return id, true, nil
 }
 
-func (h *Handlers) storeMessage(ctx context.Context, sessionID, msgType, content string) {
+func (h *Handlers) storeMessage(ctx context.Context, sessionID, msgType, content string) error {
 	if _, err := h.queries.CreateChatMessage(ctx, sqlc.CreateChatMessageParams{
 		SessionID: sessionID,
 		Type:      msgType,
 		Content:   sql.NullString{String: content, Valid: true},
 	}); err != nil {
-		h.logger.Error(
-			"Failed to store message",
-			slog.String("type", msgType),
-			slog.Any("error", err),
-		)
+		return fmt.Errorf("store %s message: %w", msgType, err)
 	}
+	return nil
 }
 
 // storeRounds persists each round as an assistant row plus one tool-result

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 	"text/template"
 	"time"
@@ -40,12 +41,14 @@ func buildSystemPrompt() string {
 	return b.String()
 }
 
-// maxToolRounds caps tool calls per reply. Past it, next round omits Tools,
-// guaranteeing termination: a tool-less request can never return tool calls.
+// maxToolRounds caps tool calls per reply. Past it, the next round omits Tools
+// and appends stopCallingToolsNotice, so a well-behaved model answers in text.
 // Dropping Tools alone isn't enough for models like local llama.cpp that
 // emulate tool calls via learned text tokens (no API grammar constraints) --
-// they still emit that syntax as plain content. So stopCallingToolsNotice is
-// appended to make the model stand down and answer directly.
+// they still emit that syntax as plain content, and a compatible provider can
+// still return structured calls. So a round past the cap that returns calls is
+// treated as final: its calls are never executed, which bounds the loop no
+// matter what upstream sends.
 const maxToolRounds = 25
 
 // stopCallingToolsNotice: one-off system message appended on the
@@ -131,6 +134,7 @@ func executeToolCalls(
 		if outcome.err != nil {
 			record.Result = fmt.Sprintf("error: %s", outcome.err)
 		}
+		record.Result = normalizeLineEndings(record.Result)
 		records[outcome.index] = record
 		completed++
 		if abortErr != nil || h.OnToolCallDone == nil {
@@ -216,6 +220,14 @@ coordinator:
 	return records, nil
 }
 
+// normalizeLineEndings replaces CRLF and bare CR with LF. Tool results are
+// rendered through patch elements, which upstream splits only on "\n"; a raw
+// "\r" would otherwise be read as a line break by the browser's SSE parser and
+// corrupt the patch. Persisted results match what was streamed.
+func normalizeLineEndings(s string) string {
+	return strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(s)
+}
+
 // StoredToolCall: JSON shape in chat_messages.tool_calls; read back by
 // buildMessages to reconstruct history.
 type StoredToolCall struct {
@@ -297,8 +309,8 @@ type ReplyHandlers struct {
 //
 // Tool calls run locally; independent calls in a round run concurrently and
 // results keep the model's order. Results feed back for another round. After
-// maxToolRounds, tools are dropped and stopCallingToolsNotice is sent,
-// forcing a text answer instead of cutting off mid-tool-call.
+// maxToolRounds, tools are dropped and stopCallingToolsNotice is sent; a round
+// past the cap that still returns calls is final and its calls are not run.
 func (a *Agent) StreamReply(
 	ctx context.Context,
 	history []sqlc.ChatMessage,
@@ -336,6 +348,20 @@ func (a *Agent) StreamReply(
 		}
 		toolCalls := acc.Choices[0].Message.ToolCalls
 		if len(toolCalls) == 0 {
+			rounds = append(rounds, Round{Content: text, Reasoning: reasoning})
+			return rounds, nil
+		}
+		if round >= maxToolRounds {
+			// The tool-free request still returned calls. Executing them
+			// would open another round and let a misbehaving provider run
+			// tools forever. Keep what the model said and stop; the calls
+			// have no results, so they can't be persisted as a valid tool
+			// exchange.
+			slog.Debug(
+				"Dropping tool calls returned after the tool cap",
+				slog.Int("round", round),
+				slog.Int("tool_calls", len(toolCalls)),
+			)
 			rounds = append(rounds, Round{Content: text, Reasoning: reasoning})
 			return rounds, nil
 		}

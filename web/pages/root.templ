@@ -220,7 +220,6 @@ templ RootPage(currentSessionID string, chatSessions []sqlc.ChatSession, message
 							$_controller.abort();
 							$_controller = new AbortController();
 							@post('/send-prompt', { requestCancellation: $_controller, retry: 'never' });
-							$draft = '';
 							document.querySelector('chat-sidebar')?.close();
 						"
 					>
@@ -349,9 +348,13 @@ templ SessionRow(currentSessionID string, sess sqlc.ChatSession, state SessionRo
 		deleteGroupClasses := "ml-auto flex shrink-0 items-center gap-1 pr-1"
 		deletePromptClasses := "text-xs text-gray-500 dark:text-neutral-400"
 		idJSON, _ := templ.JSONString(sess.ID)
-		rowGet := "@get('/chats/' + " + idJSON + " + '/row')"
-		editGet := "@get('/chats/' + " + idJSON + " + '/edit')"
-		confirmGet := "@get('/chats/' + " + idJSON + " + '/confirm-delete')"
+		// Sidebar requests only need the open session id. Datastar otherwise
+		// serializes every public signal, putting an unsent composer draft in
+		// these URLs; the row handlers read nothing else.
+		sidebarSignals := ", { filterSignals: { include: /^sessionId$/ } })"
+		rowGet := "@get('/chats/' + " + idJSON + " + '/row'" + sidebarSignals
+		editGet := "@get('/chats/' + " + idJSON + " + '/edit'" + sidebarSignals
+		confirmGet := "@get('/chats/' + " + idJSON + " + '/confirm-delete'" + sidebarSignals
 		renamePost := "@post('/chats/' + " + idJSON + " + '/rename', { contentType: 'form', retry: 'never' })"
 		deletePost := "@post('/chats/' + " + idJSON + " + '/delete', { retry: 'never' })"
 		liClasses := rowClasses

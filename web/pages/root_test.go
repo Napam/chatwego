@@ -11,6 +11,23 @@ import (
 	"github.com/Napam/chatwego/lib/agent"
 )
 
+// The composer must not clear its draft before the server confirms the store;
+// the server patches draft to "" after a successful insert, so a failed
+// request keeps the text in the textarea.
+func TestComposerDoesNotClearDraftOnSubmit(t *testing.T) {
+	var buf bytes.Buffer
+	if err := RootPage("", nil, nil).Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	got := buf.String()
+	if strings.Contains(got, "$draft = ''") {
+		t.Error("composer clears the draft optimistically instead of waiting for the server")
+	}
+	if !strings.Contains(got, "@post('/send-prompt'") {
+		t.Error("composer submit no longer posts to /send-prompt")
+	}
+}
+
 func TestStoredToolCallsUsesSafeDOMIDs(t *testing.T) {
 	const calls = `[{"id":"call.same/1","name":"a","arguments":"{}"},` +
 		`{"id":"call.same/1","name":"b","arguments":"{}"}]`
