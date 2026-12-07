@@ -1,6 +1,6 @@
 [tools]
-bun = "1.4.4"
+bun = "1.4.5"
 "github:pamburus/hl" = "0.36.5"
 go = "1.27"
 golangci-lint = "2.15.0"
-task = "3.54.0"
+task = "3.55.0"
